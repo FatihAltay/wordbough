@@ -5,7 +5,7 @@
 **Dallanan diyaloglu hikâye ve oyun senaryosu yazmak için ücretsiz, açık kaynak masaüstü uygulaması.**
 *Free, open-source desktop app for writing stories and game scripts with branching dialogue.* ([English below](#english))
 
-**[⬇ İndir / Download (Windows)](../../releases/latest)** · Hesap yok · İnternet gerekmez · Telemetri yok · Türkçe / English
+**[⬇ İndir / Download (Windows)](../../releases)** · Hesap yok · İnternet gerekmez · Telemetri yok · Türkçe / English
 
 ![Wordbough: sayfa, dallar paneli ve düğümler](docs/ekran-ana.png)
 
@@ -31,7 +31,7 @@ zincirleri gibi iç içe görünürler. Her şey senin bilgisayarında çalış�
 
 ## Kurulum
 
-1. [Releases](../../releases/latest) sayfasından `Wordbough Setup ….exe` dosyasını indir ve çalıştır. Kurulacağı klasörü seçebilirsin.
+1. [Releases](../../releases) sayfasından `Wordbough Setup ….exe` dosyasını indir ve çalıştır. Kurulacağı klasörü seçebilirsin.
    Windows "Bilinmeyen yayımcı" uyarısı verirse **Ek bilgi → Yine de çalıştır** de (uygulama henüz imzalı değil).
 2. İlk açılışta dili ve **belgelerin nerede duracağını** seçersin:
    - **Uygulama**: belgelerin asıl yeri (Windows'un uygulama verisi klasörü).
@@ -136,7 +136,7 @@ Everything runs on your computer: no account, no internet, no telemetry.
 - **Game project link:** link a dialogue to a `.dialogue` file (Dialogue Manager format); changes sync both ways, and files you open and save stay byte-for-byte identical.
 - **All installed fonts** (default Times New Roman 12), dark and light themes, **Turkish and English** interface.
 
-**Install:** download `Wordbough Setup ….exe` from [Releases](../../releases/latest) and run it. Windows may warn about an unknown publisher because the app is not code-signed yet: choose **More info → Run anyway**. On first launch you pick the language and the two backup folders (defaults: `Documents\Wordbough Backups` and `Desktop\Wordbough Backup`).
+**Install:** download `Wordbough Setup ….exe` from [Releases](../../releases) and run it. Windows may warn about an unknown publisher because the app is not code-signed yet: choose **More info → Run anyway**. On first launch you pick the language and the two backup folders (defaults: `Documents\Wordbough Backups` and `Desktop\Wordbough Backup`).
 
 **Develop:** `npm install`, `npm run baslat` (start), `npm test`, `npm run paketle` (build the Windows installer). Source code identifiers and comments are in Turkish; the interface text lives in `ortak/diller/`.
 
