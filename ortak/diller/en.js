@@ -95,6 +95,12 @@
 		"Eski sürüm “{ad}” adıyla açıldı. Asıl belgen değişmedi.": "The earlier version opened as “{ad}”. Your document is unchanged.",
 		"Dil değişti. Uygulama yeniden yükleniyor…": "Language changed. Reloading…",
 
+		// --- Dosya bağlantısı: çakışma ve silinen dosya
+		"“{ad}” bağlı dosyada da değişmiş.\n\nTamam: dosyadaki hâlini al (buradaki son değişiklik gider).\nİptal: buradaki hâlini dosyaya yaz.": "“{ad}” has also changed in its linked file.\n\nOK: use the file's version (your latest change here is lost).\nCancel: write the version here to the file.",
+		"“{ad}” diyaloğunun bağlı olduğu dosya silinmiş.\n\nTamam: dosyayı yeniden oluştur.\nİptal: bağlantıyı kopar.": "The file linked to “{ad}” has been deleted.\n\nOK: create the file again.\nCancel: unlink.",
+		"“{ad}” diyaloğunun bağlı olduğu dosya silindi. Bir sonraki değişiklikte ne yapılacağı sorulacak.": "The file linked to “{ad}” was deleted. You will be asked what to do on the next change.",
+		"İzin verilmeyen klasör.": "This folder is not allowed.",
+
 		// --- Kısayollar
 		"Kısayollar": "Shortcuts",
 		"Değiştirmek için atamaya tıkla, sonra yeni tuşa bas ya da fareyle aynı düğmenin üstünde yap. Esc vazgeçer.": "To change one, click its shortcut, then press the new key or perform the mouse action on the same button. Esc cancels.",

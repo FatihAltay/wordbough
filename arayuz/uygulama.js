@@ -72,8 +72,9 @@
 		const k = await masa.kurulumDurumu();
 		D.kurulum = k;
 		if (k.tamam) return;
-		const yedekler = (k.eskiYedekler && k.eskiYedekler.length ? k.eskiYedekler : k.yedekler).slice(0, 2);
-		while (yedekler.length < 2) yedekler.push(k.yedekler[yedekler.length]);
+		const onerilen = k.yedekler || [];
+		const yedekler = (k.eskiYedekler && k.eskiYedekler.length ? k.eskiYedekler : onerilen).slice(0, 2);
+		for (let i = 0; yedekler.length < 2 && i < onerilen.length; i++) if (!yedekler.includes(onerilen[i])) yedekler.push(onerilen[i]);
 		const dlg = $("#kurulum");
 		$("#kurulum-ana").textContent = k.anaKlasor;
 		const goster = () => { $("#kurulum-y1").textContent = yedekler[0]; $("#kurulum-y2").textContent = yedekler[1]; };
@@ -439,13 +440,18 @@
 			case "diyalog-ekle": return diyalogEkle();
 			case "tema": return temaDegistir();
 			default:
-				// Dallar paneli eylemleri: panel kapalıysa önce aç
-				if ($("#sag").hidden) panelAc(true);
+				// Dallar paneli eylemleri yalnız panel açıkken; silme ve deneme yalnız son tıklama paneldeyken
+				if ($("#sag").hidden) return;
+				if ((id === "dugum-sil" || id === "dene") && sonTiklananBolge !== "panel") return;
 				return panel.eylemCalistir(id, {});
 		}
 	}
 
 	let kisayolKaydediliyor = null;
+	let sonTiklananBolge = null;
+	document.addEventListener("pointerdown", (e) => { sonTiklananBolge = e.target.closest && e.target.closest("#sag") ? "panel" : "diger"; }, true);
+	let fareKaydiIptali = null; // kayıt sırasında Esc dinleyicisi; kayıt bitince kaldırılır
+	const fareKaydiniBitir = () => { if (fareKaydiIptali) document.removeEventListener("keydown", fareKaydiIptali, true); fareKaydiIptali = null; kisayolKaydediliyor = null; };
 	function kisayollariCiz() {
 		const K = window.Kisayollar;
 		const tablo = $("#kisayol-tablosu");
@@ -498,17 +504,17 @@
 				dugme.classList.add("kayit");
 				dugme.textContent = e.tur === "surukle" ? t("Fare düğmesini basılı tutarak sürükle…") : t("Fareyle tıkla…");
 				kisayolKaydediliyor = e.id;
-				const iptal = (k) => { if (k.key === "Escape") { document.removeEventListener("keydown", iptal, true); kisayolKaydediliyor = null; kisayollariCiz(); } };
-				document.addEventListener("keydown", iptal, true);
+				fareKaydiIptali = (k) => { if (k.key === "Escape") { fareKaydiniBitir(); kisayollariCiz(); } };
+				document.addEventListener("keydown", fareKaydiIptali, true);
 				return;
 			}
 		}
 		ev.preventDefault();
 		const tek = K.fareAdi(ev);
-		if (e.tur === "surukle") { kisayolKaydediliyor = null; return atamaSonucu(e, tek); }
+		if (e.tur === "surukle") { fareKaydiniBitir(); return atamaSonucu(e, tek); }
 		// Tıklama: kısa süre içinde ikinci tıklama gelirse çift tıklama sayılır
-		if (dugme._bekleyen) { clearTimeout(dugme._bekleyen); dugme._bekleyen = null; kisayolKaydediliyor = null; return atamaSonucu(e, K.fareAdi(ev, true)); }
-		dugme._bekleyen = setTimeout(() => { dugme._bekleyen = null; kisayolKaydediliyor = null; atamaSonucu(e, tek); }, 350);
+		if (dugme._bekleyen) { clearTimeout(dugme._bekleyen); dugme._bekleyen = null; fareKaydiniBitir(); return atamaSonucu(e, K.fareAdi(ev, true)); }
+		dugme._bekleyen = setTimeout(() => { dugme._bekleyen = null; fareKaydiniBitir(); atamaSonucu(e, tek); }, 350);
 	}
 
 	// --- Güncellemeler ---------------------------------------------------------------------
@@ -543,6 +549,7 @@
 		$("#guncelleme-otomatik").addEventListener("change", async (e) => guncellemeCiz(await masa.guncellemeOtomatik(e.target.checked)));
 		$("#btn-guncelle").addEventListener("click", async () => {
 			await kaydet(true);
+			await bekleyenBaglantilariYaz();
 			bildir(t("Güncelleniyor, uygulama yeniden başlayacak…"));
 			masa.guncellemeKur().catch((e) => bildir(e.message, true));
 		});
@@ -845,7 +852,41 @@
 		const b = D.belge.diyaloglar[id];
 		if (!b || !b.disDosya) return;
 		clearTimeout(baglantiZaman[id]);
-		baglantiZaman[id] = setTimeout(() => masa.baglantiYaz(b.disDosya, b.metin).catch((e) => bildir("Bağlı dosyaya yazılamadı: " + e.message, true)), 600);
+		baglantiZaman[id] = setTimeout(() => { delete baglantiZaman[id]; baglantiyiSimdiYaz(id); }, 600);
+	}
+
+	/** Bağlı dosyaya yazar. Dosya bizden habersiz değiştiyse ya da silindiyse kullanıcıya sorar. */
+	async function baglantiyiSimdiYaz(id, zorla) {
+		const b = D.belge && D.belge.diyaloglar[id];
+		if (!b || !b.disDosya) return;
+		try {
+			const r = await masa.baglantiYaz(b.disDosya, b.metin, !!zorla);
+			if (r && r.cakisma) {
+				if (confirm(t("“{ad}” bağlı dosyada da değişmiş.\n\nTamam: dosyadaki hâlini al (buradaki son değişiklik gider).\nİptal: buradaki hâlini dosyaya yaz.", { ad: b.ad }))) disaridakiniAl(id, r.disaridaki);
+				else await baglantiyiSimdiYaz(id, true);
+			} else if (r && r.silindi) {
+				if (confirm(t("“{ad}” diyaloğunun bağlı olduğu dosya silinmiş.\n\nTamam: dosyayı yeniden oluştur.\nİptal: bağlantıyı kopar.", { ad: b.ad }))) await baglantiyiSimdiYaz(id, true);
+				else { b.disDosya = null; baglantiDugmesi(); baglantiIzle(); dalBloklariniYenile(id); kirlendi(); }
+			}
+		} catch (e) { bildir(t("Bağlı dosyaya yazılamadı: {hata}", { hata: e.message }), true); }
+	}
+
+	/** Bekleyen (henüz yazılmamış) bağlantı yazımlarını hemen yazar: kapanış ve güncellemeden önce. */
+	async function bekleyenBaglantilariYaz() {
+		for (const id of Object.keys(baglantiZaman)) {
+			clearTimeout(baglantiZaman[id]);
+			delete baglantiZaman[id];
+			await baglantiyiSimdiYaz(id);
+		}
+	}
+
+	function disaridakiniAl(id, metin) {
+		const b = D.belge.diyaloglar[id];
+		b.metin = metin;
+		if (D.bolum === id) bolumAc(id, false);
+		dalBloklariniYenile(id);
+		kirlendi();
+		bildir(t("“{ad}” dosyada değişti; yeni hâli alındı.", { ad: b.ad }));
 	}
 
 	async function disBagla() {
@@ -899,11 +940,19 @@
 		if (!D.belge) return;
 		for (const [id, b] of Object.entries(D.belge.diyaloglar)) {
 			if (b.disDosya !== dosya || b.metin === metin) continue;
-			b.metin = metin;
-			if (D.bolum === id) bolumAc(id, false);
-			dalBloklariniYenile(id);
-			kirlendi();
-			bildir(`“${b.ad}” dosyada değişti; yeni hâli alındı.`);
+			if (baglantiZaman[id]) {
+				// Burada henüz dosyaya yazılmamış bir değişiklik var: sor
+				clearTimeout(baglantiZaman[id]);
+				delete baglantiZaman[id];
+				if (confirm(t("“{ad}” bağlı dosyada da değişmiş.\n\nTamam: dosyadaki hâlini al (buradaki son değişiklik gider).\nİptal: buradaki hâlini dosyaya yaz.", { ad: b.ad }))) disaridakiniAl(id, metin);
+				else baglantiyiSimdiYaz(id, true);
+			} else disaridakiniAl(id, metin);
+		}
+	});
+	masa.baglantiSilinince((dosya) => {
+		if (!D.belge) return;
+		for (const b of Object.values(D.belge.diyaloglar)) {
+			if (b.disDosya === dosya) bildir(t("“{ad}” diyaloğunun bağlı olduğu dosya silindi. Bir sonraki değişiklikte ne yapılacağı sorulacak.", { ad: b.ad }), true);
 		}
 	});
 
@@ -1036,7 +1085,7 @@
 		const g = localStorage.getItem("sag-genislik");
 		if (g) document.documentElement.style.setProperty("--sag-genislik", g);
 
-		masa.kapanmadanOnce(async () => { await kaydet(); masa.kapat(); });
+		masa.kapanmadanOnce(async () => { await kaydet(); await bekleyenBaglantilariYaz(); masa.kapat(); });
 		addEventListener("blur", () => kaydet());
 	}
 

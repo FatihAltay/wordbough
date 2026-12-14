@@ -36,11 +36,11 @@ function ayarOku() {
 }
 
 function ayarYaz(a) {
-	fs.mkdirSync(path.dirname(AYAR_DOSYASI()), { recursive: true });
-	fs.writeFileSync(AYAR_DOSYASI(), JSON.stringify(a, null, "\t"), "utf8");
+	const metin = JSON.stringify(a, null, "\t");
+	guvenliYaz(AYAR_DOSYASI(), metin);
 	// Ayarın bir kopyası yedeklerde de dursun: uygulama silinip yeniden kurulursa yedekler bulunur
 	for (const y of a.yedekler || []) {
-		try { fs.mkdirSync(y, { recursive: true }); fs.writeFileSync(path.join(y, YEDEK_AYAR_ADI), JSON.stringify(a, null, "\t"), "utf8"); } catch (_) { /* yazılamayan yedek */ }
+		try { guvenliYaz(path.join(y, YEDEK_AYAR_ADI), metin); } catch (_) { /* yazılamayan yedek */ }
 	}
 }
 
@@ -50,7 +50,7 @@ let pencere = null;
 
 function depoKur() {
 	const ana = path.join(app.getPath("userData"), "Belgeler");
-	depo = new Depo(ana, ayar ? ayar.yedekler : varsayilanYedekler());
+	depo = new Depo(ana, ayar && ayar.kurulumTamam && ayar.yedekler ? ayar.yedekler : varsayilanYedekler());
 }
 
 /** İlk açılışta: önceki bir kurulumdan kalan yedek var mı? */
@@ -73,7 +73,7 @@ function pencereAc() {
 		icon: path.join(__dirname, "simge.png"),
 		backgroundColor: "#dde2ea",
 		autoHideMenuBar: true,
-		webPreferences: { preload: path.join(__dirname, "onyukle.js"), contextIsolation: true, nodeIntegration: false, spellcheck: true },
+		webPreferences: { preload: path.join(__dirname, "onyukle.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true },
 	});
 	pencere.loadFile(path.join(__dirname, "..", "arayuz", "index.html"));
 	// Bağlantılar uygulamanın içinde değil, tarayıcıda açılsın
@@ -89,7 +89,7 @@ function pencereAc() {
 // Tek pencere: belge dosyasına çift tıklanınca açık uygulamada açılsın
 const uzantiliMi = (x) => typeof x === "string" && x.toLowerCase().endsWith(KIMLIK.belgeUzantisi);
 let acilacakDosya = process.argv.find(uzantiliMi) || null;
-if (!process.env.WORDBOUGH_VERI && !app.requestSingleInstanceLock()) app.quit();
+if (!process.env.WORDBOUGH_VERI && !app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.on("second-instance", (_e, argv) => {
 	const d = argv.find(uzantiliMi);
 	if (pencere) { if (pencere.isMinimized()) pencere.restore(); pencere.focus(); if (d) pencere.webContents.send("dosya-ac", d); }
@@ -154,12 +154,15 @@ ele("dil-ayarla", (kod) => {
 	return true;
 });
 
-ele("kurulum-durumu", () => ({
-	tamam: !!(ayar && ayar.kurulumTamam),
-	anaKlasor: depo.ana,
-	yedekler: ayar ? ayar.yedekler : varsayilanYedekler(),
-	eskiYedekler: ayar ? [] : eskiYedekleriBul(),
-}));
+ele("kurulum-durumu", () => {
+	const tamam = !!(ayar && ayar.kurulumTamam);
+	return {
+		tamam,
+		anaKlasor: depo.ana,
+		yedekler: tamam && ayar.yedekler ? ayar.yedekler : varsayilanYedekler(),
+		eskiYedekler: tamam ? [] : eskiYedekleriBul(),
+	};
+});
 
 ele("kurulumu-bitir", (yedekler) => {
 	yedekler = (yedekler || []).filter(Boolean);
@@ -179,7 +182,12 @@ ele("klasor-sec", async (baslangic, baslik) => {
 	return r.canceled ? null : r.filePaths[0];
 });
 
-ele("klasoru-ac", (k) => shell.openPath(k || depo.ana));
+ele("klasoru-ac", (k) => {
+	const izinli = depo.tumKlasorler().map((x) => path.resolve(x));
+	const hedef = path.resolve(k || depo.ana);
+	if (!izinli.includes(hedef)) throw new Error(t("İzin verilmeyen klasör."));
+	return shell.openPath(hedef);
+});
 ele("depo-durumu", () => depo.durum());
 ele("listele", () => depo.listele());
 ele("oku", (ad) => depo.oku(ad));
@@ -214,7 +222,10 @@ ele("pdf-kaydet", async (ad, html) => {
 		filters: [{ name: "PDF", extensions: ["pdf"] }],
 	}, dosyaAdiTemizle(ad) + ".pdf");
 	if (r.canceled) return null;
-	const gizli = new BrowserWindow({ show: false, webPreferences: { javascript: false } });
+	const gizli = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+	const CSP = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; font-src data:">';
+	html = html.replace(/<head>/i, "<head>" + CSP);
+	gizli.webContents.session.webRequest.onBeforeRequest({ urls: ["http://*/*", "https://*/*"] }, (_d, cb) => cb({ cancel: true }));
 	await gizli.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
 	const pdf = await gizli.webContents.printToPDF({ pageSize: "A4", printBackground: true, margins: { marginType: "none" } });
 	gizli.destroy();
@@ -299,11 +310,19 @@ ele("baglanti-dosyasi-ac", async () => {
 
 ele("baglanti-oku", (dosya) => (fs.existsSync(dosya) ? fs.readFileSync(dosya, "utf8") : null));
 
-ele("baglanti-yaz", (dosya, metin) => {
-	if (fs.existsSync(dosya) && fs.readFileSync(dosya, "utf8") === metin) return false;
+// Sonuç: { yazildi } | { cakisma, disaridaki } (dosya biz görmeden değişmiş) | { silindi } (dosya silinmiş)
+ele("baglanti-yaz", (dosya, metin, zorla) => {
+	const var_ = fs.existsSync(dosya);
+	const disk = var_ ? fs.readFileSync(dosya, "utf8") : null;
+	if (disk === metin) { sonMetin.set(dosya, metin); return { yazildi: false }; }
+	if (!zorla && sonMetin.has(dosya)) {
+		const bilinen = sonMetin.get(dosya);
+		if (!var_ && bilinen !== null) return { silindi: true };
+		if (var_ && disk !== bilinen) return { cakisma: true, disaridaki: disk };
+	}
+	guvenliYaz(dosya, metin);
 	sonMetin.set(dosya, metin);
-	fs.writeFileSync(dosya, metin, "utf8");
-	return true;
+	return { yazildi: true };
 });
 
 ele("baglanti-izle", (dosyalar) => {
@@ -314,7 +333,11 @@ ele("baglanti-izle", (dosyalar) => {
 		if (!sonMetin.has(d)) sonMetin.set(d, fs.existsSync(d) ? fs.readFileSync(d, "utf8") : null);
 		fs.watchFile(d, { interval: 1000 }, () => {
 			let metin = null;
-			try { metin = fs.readFileSync(d, "utf8"); } catch (_) { return; }
+			try { metin = fs.readFileSync(d, "utf8"); } catch (_) {
+				// Dosya silindi: bir kez haber ver
+				if (sonMetin.get(d) !== null && !fs.existsSync(d)) { sonMetin.set(d, null); if (pencere) pencere.webContents.send("baglanti-silindi", d); }
+				return;
+			}
 			if (metin === sonMetin.get(d)) return;
 			sonMetin.set(d, metin);
 			if (pencere) pencere.webContents.send("baglanti-degisti", d, metin);

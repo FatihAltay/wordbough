@@ -75,12 +75,15 @@
 		return null;
 	}
 
+	/** İki eylem aynı atamayı paylaşamaz mı? Aynı türde ve aynı hedefte (düğüm / boşluk) iseler. */
+	const ayniYer = (a, b) => a.tur === b.tur && (!a.hedef || !b.hedef || a.hedef === b.hedef);
+
 	/** Atar. Aynı atama başka bir eylemdeyse ondan kaldırılır; kaldırılan eylemin adı döner. */
 	function ata(id, atama) {
 		const e = eylem(id);
 		let kaldirilan = null;
 		for (const d of EYLEMLER) {
-			if (d.id !== id && al(d.id) === atama && atama && (d.tur === e.tur || (d.tur !== "tus" && e.tur !== "tus" && d.tur === e.tur))) {
+			if (d.id !== id && atama && al(d.id) === atama && ayniYer(d, e)) {
 				kayitli[d.id] = "";
 				kaldirilan = d.ad;
 			}
@@ -93,7 +96,7 @@
 	function varsayilanaDon(id) {
 		if (id) delete kayitli[id]; else kayitli = {};
 		// Varsayılana dönen atama başka bir eyleme verilmişse onu boşalt
-		if (id) for (const d of EYLEMLER) if (d.id !== id && d.tur === eylem(id).tur && al(d.id) === al(id)) kayitli[d.id] = "";
+		if (id) for (const d of EYLEMLER) if (d.id !== id && ayniYer(d, eylem(id)) && al(d.id) === al(id)) kayitli[d.id] = "";
 		sakla();
 	}
 

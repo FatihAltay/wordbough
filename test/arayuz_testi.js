@@ -94,6 +94,17 @@ async function main() {
 		// 1) İlk açılış: yedek klasörleri
 		kontrol(await js(`!!document.querySelector("#kurulum[open]")`), "ilk açılışta 'Belgelerin nerede dursun?' penceresi çıktı");
 		await foto("1_ilk_acilis.png");
+		// İlk açılışta dili değiştirmek kurulumu bozmamalı: sayfa yeniden yüklenir, pencere yine çıkar, yedek yerleri dolu gelir
+		const dilDegistir = async (kod) => {
+			await js(`(() => { const s = document.querySelector("#kurulum-dil"); s.value = ${JSON.stringify(kod)}; s.dispatchEvent(new Event("change")); })()`);
+			await bekle(2500);
+			for (let i = 0; i < 40 && !(await js("!!document.querySelector('#kurulum[open]')").catch(() => false)); i++) await bekle(200);
+			await js(`window.__hatalar = window.__hatalar || []; addEventListener("error", e => __hatalar.push(e.message)); window.confirm = () => true; true`);
+		};
+		await dilDegistir("en");
+		const kurulumEn = await js(`[!!document.querySelector("#kurulum[open]"), document.documentElement.lang, document.querySelector("#kurulum-y1").textContent, document.querySelector("#kurulum-y2").textContent]`);
+		kontrol(kurulumEn[0] && kurulumEn[1] === "en" && kurulumEn[2].length > 3 && kurulumEn[3].length > 3, "ilk açılışta dil değişti, kurulum penceresi yine çıktı ve yedek yerleri dolu: " + kurulumEn.slice(2).join(" | "));
+		await dilDegistir("tr");
 		await tikla("#btn-kurulum-tamam");
 		for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)")); i++) await bekle(200);
 		kontrol((await js(`Masa.D.ad`)) === "İlk hikâyem", "ilk belge açıldı");
@@ -360,6 +371,26 @@ async function main() {
 		await js(`document.querySelector("#ayarlar").close()`);
 
 		// 9) İngilizce: dili Ayarlar'dan değiştir, ekranları dolaş, Türkçe kalan arayüz yazısı var mı?
+		// Panel kapalıyken Delete hiçbir düğümü silmemeli
+		await js(`Masa.panelAc(true)`); await bekle(200);
+		const onceSayi = await js(`Masa.panel.graf.dugumler.length`);
+		await js(`Masa.panel.sec(Masa.panel.graf.dugumler[0].ad); Masa.panelAc(false); document.activeElement && document.activeElement.blur()`); await bekle(200);
+		await gonder("Input.dispatchKeyEvent", { type: "keyDown", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 }); await gonder("Input.dispatchKeyEvent", { type: "keyUp", key: "Delete", code: "Delete", windowsVirtualKeyCode: 46 }); await bekle(400);
+		kontrol((await js(`document.querySelector("#sag").hidden`)) && (await js(`Masa.panel.graf.dugumler.length`)) === onceSayi, "panel kapalıyken Delete düğüm silmedi, panel de açılmadı");
+		// Bağlantı: dosya bizden habersiz değişirse "çakışma", silinirse "silindi" döner (sessizce üzerine yazılmaz)
+		const bagli = path.join(DIS, "cakisma.dialogue");
+		fs.writeFileSync(bagli, "~ a\nAda: ilk\n=> END\n");
+		await js(`masa.baglantiIzle([${JSON.stringify(bagli)}])`); await bekle(300);
+		await js(`masa.baglantiYaz(${JSON.stringify(bagli)}, "~ a\\nAda: ikinci\\n=> END\\n", false)`);
+		fs.writeFileSync(bagli, "~ a\nAda: dışarıdan\n=> END\n");
+		const c1 = await js(`masa.baglantiYaz(${JSON.stringify(bagli)}, "~ a\\nAda: üçüncü\\n=> END\\n", false)`);
+		kontrol(c1 && c1.cakisma && fs.readFileSync(bagli, "utf8").includes("dışarıdan"), "bağlı dosya dışarıda değişmişse üzerine yazılmadı, çakışma bildirildi");
+		await js(`masa.baglantiYaz(${JSON.stringify(bagli)}, "~ a\\nAda: dördüncü\\n=> END\\n", true)`);
+		fs.rmSync(bagli);
+		const c2 = await js(`masa.baglantiYaz(${JSON.stringify(bagli)}, "~ a\\nAda: beşinci\\n=> END\\n", false)`);
+		kontrol(c2 && c2.silindi && !fs.existsSync(bagli), "bağlı dosya silinmişse sessizce yeniden yaratılmadı, sorulacak");
+		await js(`masa.baglantiIzle([])`);
+
 		const sayfaHatalariTr = await js(`window.__hatalar`);
 		await js(`Masa.ac("İlk hikâyem")`); await bekle(400);
 		await tikla("#btn-ayarlar"); await bekle(300);

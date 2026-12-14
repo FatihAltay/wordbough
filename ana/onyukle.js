@@ -21,6 +21,7 @@ masa.dil = ipcRenderer.sendSync("dil");
 masa.baglantiDegisince = (fn) => ipcRenderer.on("baglanti-degisti", (_e, d, m) => fn(d, m));
 masa.dosyaAcIstendi = (fn) => ipcRenderer.on("dosya-ac", (_e, d) => fn(d));
 masa.guncellemeDegisince = (fn) => ipcRenderer.on("guncelleme", (_e, d) => fn(d));
+masa.baglantiSilinince = (fn) => ipcRenderer.on("baglanti-silindi", (_e, d) => fn(d));
 masa.kapanmadanOnce = (fn) => ipcRenderer.on("kapanmadan-once", () => fn());
 
 contextBridge.exposeInMainWorld("masa", masa);

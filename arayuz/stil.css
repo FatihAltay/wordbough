@@ -47,39 +47,49 @@
 
 /* Karanlık tema (varsayılan). Kâğıt da kararır; Word/PDF çıktısı yine beyaz kâğıttır. */
 :root[data-tema="karanlik"] {
+	/* Palet: #222831 · #393E46 · #948979 · #DFD0B8 (ara tonlar bunların karışımı) */
 	color-scheme: dark;
-	--masa: #12151c;
-	--masa-koyu: #0d1016;
-	--kagit: #1d212b;
-	--kagit-metin: #e3e6ee;
-	--murekkep: #e3e6ee;
-	--kursun: #9098ab;
-	--cizgi: #333a4a;
-	--ince: #2a303d;
-	--mavi: #7f93ff;
-	--mavi-acik: #262d48;
-	--secenek: #f06aa8;
-	--secenek-acik: #3b2030;
-	--secenek-koyu: #ffb3d4;
-	--kosul: #f0a940;
-	--kosul-acik: #3a2c15;
-	--kosul-koyu: #ffd08a;
-	--yesil: #4fc08f;
-	--yuzey: #1a1e27;
-	--yuzey-2: #161a22;
-	--yuzey-3: #151820;
-	--uzerinde: #252b38;
-	--girdi: #12151c;
-	--alinti: #b6bccb;
-	--tuval: #101319;
-	--tuval-nokta: #2c3242;
-	--dugum-cizgi: #5a6480;
-	--dal-bg: #24202b;
-	--dal-cizgi: #4a3040;
-	--golge: rgba(0,0,0,.5);
-	--ust: #0b0d12;
-	--ust-yazi: #dfe3ec;
-	--ust-cizgi: #2b3140;
+	--k1: #222831;
+	--k2: #393E46;
+	--k3: #948979;
+	--k4: #DFD0B8;
+	--masa: color-mix(in srgb, var(--k1) 82%, #000);
+	--masa-koyu: color-mix(in srgb, var(--k1) 70%, #000);
+	--kagit: var(--k2);
+	--kagit-metin: var(--k4);
+	--murekkep: var(--k4);
+	--kursun: var(--k3);
+	--cizgi: color-mix(in srgb, var(--k3) 38%, var(--k1));
+	--ince: color-mix(in srgb, var(--k3) 20%, var(--k1));
+	--mavi: var(--k4);
+	--mavi-acik: color-mix(in srgb, var(--k4) 16%, var(--k1));
+	--secenek: #d98aa6;
+	--secenek-acik: color-mix(in srgb, #d98aa6 18%, var(--k1));
+	--secenek-koyu: #f0c3d3;
+	--kosul: #d9a85f;
+	--kosul-acik: color-mix(in srgb, #d9a85f 18%, var(--k1));
+	--kosul-koyu: #f0d3a3;
+	--yesil: #95b89a;
+	--yuzey: var(--k1);
+	--yuzey-2: color-mix(in srgb, var(--k2) 50%, var(--k1));
+	--yuzey-3: color-mix(in srgb, var(--k1) 90%, #000);
+	--uzerinde: var(--k2);
+	--girdi: color-mix(in srgb, var(--k1) 80%, #000);
+	--alinti: color-mix(in srgb, var(--k4) 75%, var(--k3));
+	--tuval: color-mix(in srgb, var(--k1) 78%, #000);
+	--tuval-nokta: var(--k2);
+	--dugum-cizgi: var(--k3);
+	--dal-bg: color-mix(in srgb, var(--k4) 5%, var(--k2));
+	--dal-cizgi: var(--k3);
+	--golge: rgba(0,0,0,.45);
+	--ust: color-mix(in srgb, var(--k1) 75%, #000);
+	--ust-yazi: var(--k4);
+	--ust-cizgi: var(--k2);
+	--iplik-1: var(--k3);
+	--iplik-2: #d98aa6;
+	--iplik-3: #d9a85f;
+	--iplik-4: #95b89a;
+	--iplik-5: var(--k4);
 }
 
 * { box-sizing: border-box; }

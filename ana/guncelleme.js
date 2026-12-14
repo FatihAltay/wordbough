@@ -3,6 +3,7 @@
 // Uygulamanın internete çıktığı tek yer burasıdır (PRIVACY.md). Ayarlardan kapatılabilir.
 
 const { app, ipcMain } = require("electron");
+const { t } = require("../ortak/dil.js");
 
 const ALTI_SAAT = 6 * 60 * 60 * 1000;
 
@@ -53,7 +54,7 @@ function kur({ pencere, ayarOku, ayarKaydet, kapatmayaIzinVer }) {
 		return { ok: true, deger: bilgi() };
 	});
 	ipcMain.handle("guncelleme-kur", () => {
-		if (durum.durum !== "hazir") return { ok: false, hata: "Güncelleme hazır değil." };
+		if (durum.durum !== "hazir") return { ok: false, hata: t("Güncelleme hazır değil.") };
 		kapatmayaIzinVer();
 		setImmediate(() => autoUpdater.quitAndInstall(false, true));
 		return { ok: true, deger: true };
