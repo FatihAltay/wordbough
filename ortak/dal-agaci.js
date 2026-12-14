@@ -18,7 +18,7 @@
 
 	function temizle(m) {
 		return String(m || "")
-			.replace(/\[if [^\]]*\/\]/g, "")
+			.replace(/\[if [^\]]*\]/g, "")
 			.replace(/\[#[^\]]*\]/g, "")
 			.replace(/\[\/?[a-z_]+(=[^\]]*)?\]/gi, "")
 			.replace(/=><? [^\[]*$/, "")
@@ -116,7 +116,7 @@
 					else if (s.tur === "anlatici") ekle(Object.assign(ortak, { tur: "anlatici", metin: temizle(s.metin) }));
 					else if (s.tur === "secenek") ekle(Object.assign(ortak, { tur: "secenek", metin: temizle(s.metin) }));
 					else if (s.tur === "kosul") ekle(Object.assign(ortak, { tur: "kosul", metin: s.kosulTur === "else" ? t("Değilse") : t("Eğer {kosul}", { kosul: kosulYazisi(s.kosul, onek) }) }));
-					else if (s.tur === "git") ekle(Object.assign(ortak, { tur: s.hedef === "END" ? "son" : "bag", metin: s.hedef === "END" ? t("Konuşma biter") : s.hedef }));
+					else if (s.tur === "git") ekle(Object.assign(ortak, { tur: (s.hedef === "END" || s.hedef === "END!") ? "son" : "bag", metin: (s.hedef === "END" || s.hedef === "END!") ? t("Konuşma biter") : s.hedef }));
 					else if (s.tur === "degisken") ekle(Object.assign(ortak, { tur: "islem", metin: `${s.ad.replace(/_/g, " ")}: ${s.deger === "true" ? t("evet") : s.deger === "false" ? t("hayır") : s.deger}` }));
 					else if (s.tur === "komut") ekle(Object.assign(ortak, { tur: "islem", metin: `${s.ad}(${s.argumanlar.map(C.degerOku).join(", ")})` }));
 					govde(x.cocuklar, ic + 1);

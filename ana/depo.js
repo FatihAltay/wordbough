@@ -18,10 +18,24 @@ const UZANTI = KIMLIK.belgeUzantisi;
 const BICIM = KIMLIK.kimlik;
 const ESKI_SURUM_SAYISI = 10;
 
-function dosyaAdiTemizle(ad) {
-	const temiz = String(ad).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "");
-	return temiz.slice(0, 80) || t("Adsız");
+const ADI_UZUNLUGU = 80;
+
+/** Adı dosya adına uygun hâle getirir (kısaltmadan). */
+function adTemizle(ad) {
+	return String(ad).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "");
 }
+
+function dosyaAdiTemizle(ad) {
+	return adTemizle(ad).slice(0, ADI_UZUNLUGU) || t("Adsız");
+}
+
+/** Windows'ta dosya adları büyük/küçük harfe duyarsızdır. */
+const ayniAd = (a, b) => String(a).normalize("NFC").toLowerCase() === String(b).normalize("NFC").toLowerCase();
+
+const kacir = (m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** "eski/" klasöründeki bir sürüm dosyası bu belgeye mi ait? ("a" ile "a (2)" karışmasın) */
+const surumDeseni = (taban) => new RegExp("^" + kacir(taban) + " \\(\\d{4}-\\d\\d-\\d\\d \\d\\d\\.\\d\\d\\)" + kacir(UZANTI) + "$");
 
 /** Dosyayı yarım bırakmadan yazar. */
 function guvenliYaz(dosya, metin) {
@@ -89,7 +103,14 @@ class Depo {
 	}
 
 	dosyaYolu(klasor, ad) {
-		return path.join(klasor, dosyaAdiTemizle(ad) + UZANTI);
+		return path.join(klasor, this.dosyaTabani(ad) + UZANTI);
+	}
+
+	/** Belgenin dosya adı (uzantısız). Elle kopyalanmış uzun adlı bir dosya varsa onun adı kullanılır. */
+	dosyaTabani(ad) {
+		const tam = adTemizle(ad);
+		if (tam.length > ADI_UZUNLUGU && this.tumKlasorler().some((k) => fs.existsSync(path.join(k, tam + UZANTI)))) return tam;
+		return dosyaAdiTemizle(ad);
 	}
 
 	/** Bütün klasörlerdeki belgeler; her ad için en yeni sağlam kopya. */
@@ -149,22 +170,33 @@ class Depo {
 	eskiSurumEkle(y, ad, metin) {
 		const eski = path.join(y, "eski");
 		fs.mkdirSync(eski, { recursive: true });
-		const taban = dosyaAdiTemizle(ad);
+		const taban = this.dosyaTabani(ad);
 		// Aynı dakika içinde tekrar kaydedilirse aynı dosyanın üzerine yaz (her tuşta sürüm birikmesin)
 		const zaman = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", ".");
 		guvenliYaz(path.join(eski, `${taban} (${zaman})${UZANTI}`), metin);
-		const surumler = fs.readdirSync(eski).filter((x) => x.startsWith(taban + " (") && x.endsWith(UZANTI)).sort();
+		const surumler = fs.readdirSync(eski).filter((x) => surumDeseni(taban).test(x)).sort();
 		for (const x of surumler.slice(0, Math.max(0, surumler.length - ESKI_SURUM_SAYISI))) fs.rmSync(path.join(eski, x), { force: true });
 	}
 
 	/** Ad değiştirir (bütün klasörlerde). */
 	yenidenAdlandir(eski, yeni) {
 		yeni = dosyaAdiTemizle(yeni);
-		if (this.listele().some((x) => x.ad === yeni)) throw new Error(t("\"{ad}\" adında bir belge zaten var.", { ad: yeni }));
+		const yalnizHarf = ayniAd(this.dosyaTabani(eski), yeni); // yalnız büyük/küçük harf değişiyor
+		if (!yalnizHarf && this.listele().some((x) => ayniAd(x.ad, yeni))) throw new Error(t("\"{ad}\" adında bir belge zaten var.", { ad: yeni }));
 		const b = this.oku(eski);
 		if (!b) throw new Error(t("Belge bulunamadı."));
+		if (yalnizHarf) {
+			// Aynı dosya: yaz + sil onu çöpe atardı. Dosyaları yerinde yeniden adlandır (Windows için ara adla).
+			for (const k of this.tumKlasorler()) {
+				const d = this.dosyaYolu(k, eski);
+				if (!fs.existsSync(d)) continue;
+				const ara = d + ".ad-degisiyor";
+				fs.renameSync(d, ara);
+				fs.renameSync(ara, path.join(k, yeni + UZANTI));
+			}
+		}
 		this.yaz(yeni, Object.assign(b.veri, { baslik: yeni }));
-		this.sil(eski);
+		if (!yalnizHarf) this.sil(eski);
 		return yeni;
 	}
 
@@ -175,19 +207,19 @@ class Depo {
 			if (!fs.existsSync(d)) continue;
 			const cop = path.join(k, "cop");
 			fs.mkdirSync(cop, { recursive: true });
-			fs.renameSync(d, path.join(cop, `${dosyaAdiTemizle(ad)} (${Date.now()})${UZANTI}`));
+			fs.renameSync(d, path.join(cop, `${path.basename(d, UZANTI)} (${Date.now()})${UZANTI}`));
 		}
 	}
 
 	/** Bir yedeğin "eski" sürümleri (geri yüklemek için). */
 	eskiSurumler(ad) {
-		const taban = dosyaAdiTemizle(ad);
+		const desen = surumDeseni(this.dosyaTabani(ad));
 		const sonuc = [];
 		for (const y of this.yedekler) {
 			const eski = path.join(y, "eski");
 			let liste = [];
 			try { liste = fs.readdirSync(eski); } catch (_) { continue; }
-			for (const x of liste) if (x.startsWith(taban + " (") && x.endsWith(UZANTI)) sonuc.push({ dosya: path.join(eski, x), ad: x.slice(0, -UZANTI.length) });
+			for (const x of liste) if (desen.test(x)) sonuc.push({ dosya: path.join(eski, x), ad: x.slice(0, -UZANTI.length) });
 		}
 		return sonuc.sort((a, b) => b.ad.localeCompare(a.ad));
 	}

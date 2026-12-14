@@ -43,3 +43,10 @@ test("eski usul iç içe yazılmış dosya da gösterilir", () => {
 	const c = dalSatirlari(b);
 	assert.ok(c.find((s) => s.metin === "Rica ederim.").derinlik > c.find((s) => s.metin === "Selam!").derinlik);
 });
+
+test("gövdedeki => END! konuşmanın sonudur; [if …] koşulu yazıda görünmez", () => {
+	const b = C.belgeOku(["~ bas", "Ada: Hadi.", "- Evet [if hikaye.x]", "\tAda: Peki.", "\t=> END!", "- Hayır [if hikaye.y /] => END", ""].join("\n"));
+	const c = dalSatirlari(b);
+	assert.ok(!c.some((s) => /\[if/.test(s.metin)), yaz(c));
+	assert.ok(!c.some((s) => s.tur === "bag" && s.metin === "END!"), yaz(c));
+});

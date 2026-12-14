@@ -58,7 +58,7 @@
 		if (g === "-" || g.startsWith("=>")) return { tur: "ham" };
 
 		// Konuşma mı anlatıcı mı? Bu biçimde ilk ": " öncesi karakter adıdır ("\:" kaçışlıdır).
-		const kacissiz = g.replace(/\\:/g, "\u0000");
+		const kacissiz = g.replace(/\\:/g, "\u0000\u0000"); // iki karakter: konumlar g ile aynı kalsın
 		const i = kacissiz.indexOf(": ");
 		if (i > 0) {
 			const ad = g.slice(0, i).trim();
@@ -88,7 +88,7 @@
 			case "degisken": return t + "$> " + (s.onek || "hikaye") + "." + (s.ad || "") + " = " + (s.deger || "true");
 			case "komut": return t + "$> " + s.ad + "(" + (s.argumanlar || []).join(", ") + ")";
 			case "git": return t + "=> " + (s.hedef || "END");
-			case "ham": return s.hamMetin !== undefined ? t + s.hamMetin : s.ham;
+			case "ham": return s.hamMetin !== undefined ? t + s.hamMetin : t + String(s.ham || "").replace(/^[\t ]*/, ""); // girinti değişince ham satır da kayar
 		}
 		return s.ham;
 	}

@@ -82,3 +82,41 @@ test("silinen belge çöpe gider, kaybolmaz", () => {
 	assert.equal(depo.listele().length, 0);
 	assert.equal(fs.readdirSync(path.join(ana, "cop")).length, 1);
 });
+
+test("yalnız büyük/küçük harfi değişen ad: belge çöpe gitmez", () => {
+	const { depo } = kur();
+	depo.yaz("hikaye", belge("<p>bir</p>"));
+	assert.equal(depo.yenidenAdlandir("hikaye", "Hikaye"), "Hikaye");
+	const l = depo.listele();
+	assert.deepEqual(l.map((x) => x.ad), ["Hikaye"]);
+	assert.equal(depo.oku("Hikaye").veri.icerik, "<p>bir</p>");
+});
+
+test("başka bir belgenin adı büyük/küçük harf farkıyla alınamaz", () => {
+	const { depo } = kur();
+	depo.yaz("foo", belge("FOO"));
+	depo.yaz("bar", belge("BAR"));
+	assert.throws(() => depo.yenidenAdlandir("bar", "FOO"));
+	assert.equal(depo.oku("foo").veri.icerik, "FOO");
+});
+
+test("\"a\" kaydedilince \"a (2)\" belgesinin eski sürümleri silinmez ve karışmaz", () => {
+	const { depo, y1 } = kur();
+	const eski = path.join(y1, "eski");
+	fs.mkdirSync(eski, { recursive: true });
+	for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(eski, `a (2) (2020-01-0${i + 1} 10.00)${UZANTI}`), "{}");
+	for (let i = 0; i < 10; i++) fs.writeFileSync(path.join(eski, `a (2020-02-${10 + i} 10.00)${UZANTI}`), "{}");
+	depo.yaz("a", belge("x"));
+	assert.equal(fs.readdirSync(eski).filter((x) => x.startsWith("a (2) (")).length, 5);
+	assert.ok(depo.eskiSurumler("a").every((s) => !s.ad.startsWith("a (2) (")));
+	assert.equal(depo.eskiSurumler("a (2)").length, 5);
+});
+
+test("elle kopyalanmış uzun adlı belge listelenir ve açılır", () => {
+	const { depo, ana } = kur();
+	const uzun = "U".repeat(90);
+	fs.mkdirSync(ana, { recursive: true });
+	fs.writeFileSync(path.join(ana, uzun + UZANTI), require("../ana/depo.js").belgeMetni(belge("uzun")));
+	assert.ok(depo.listele().some((x) => x.ad === uzun));
+	assert.equal(depo.oku(uzun).veri.icerik, "uzun");
+});

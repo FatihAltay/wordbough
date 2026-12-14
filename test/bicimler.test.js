@@ -42,3 +42,18 @@ test("arayüz ve çekirdekte motor/eklenti markası geçmiyor, ad tek yerde", ()
 		assert.ok(!m.includes(KIMLIK.ad), d + " içinde uygulama adı sabit yazılmış (kod/kimlik.js'ten gelmeli)");
 	}
 });
+
+test(".dialogue: '\\:' kaçışından sonraki ': ' doğru yerden ayrılır", () => {
+	const s = C.satirCozumle("Not\\: x: merhaba");
+	assert.equal(s.tur, "konusma");
+	assert.equal(s.ad, "Not\\: x");
+	assert.equal(s.metin, "merhaba");
+	s.degisti = true;
+	assert.equal(C.satirUret(s), "Not\\: x: merhaba");
+});
+
+test(".dialogue: içeri alınan blokta do/%/set gibi ham satırlar da kayar", () => {
+	const b = C.belgeOku("~ start\n- Yes\n\tdo x()\n\t% A: hi\n\tNathan: ok\n=> END\n");
+	C.girintiDegistir(b, 1, 1);
+	assert.equal(C.belgeYaz(b), "~ start\n\t- Yes\n\t\tdo x()\n\t\t% A: hi\n\t\tNathan: ok\n=> END\n");
+});
