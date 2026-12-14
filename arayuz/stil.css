@@ -411,3 +411,18 @@ dialog h2 + p { margin-top: 0; }
 
 .dil-sec { display: flex; align-items: center; gap: 8px; justify-content: flex-end; font-size: 12.5px; color: var(--kursun); margin-bottom: 4px; }
 .dil-sec select { border: 1px solid var(--cizgi); background: var(--girdi); border-radius: 6px; padding: 3px 6px; }
+
+/* --- Güncelleme --- */
+#ust .guncelle { background: var(--yesil); border-color: var(--yesil); color: #fff; font-weight: 600; }
+#guncelleme-durumu { color: var(--ust-yazi); opacity: .75; white-space: nowrap; }
+.guncelleme-ayar { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 16px; }
+.guncelleme-ayar .satir { display: flex; align-items: center; gap: 8px; }
+.guncelleme-ayar .satir .kucuk { flex: 1; }
+
+/* --- Kısayollar --- */
+table.kisayollar { width: 100%; border-collapse: collapse; margin: 6px 0 4px; font-size: 13px; }
+table.kisayollar td { padding: 4px 6px; border-bottom: 1px solid var(--ince); }
+table.kisayollar td.tur { color: var(--kursun); font-size: 12px; white-space: nowrap; }
+table.kisayollar button.atama { min-width: 170px; text-align: left; font-family: var(--arayuz); }
+table.kisayollar button.atama.kayit { border-color: var(--kosul); color: var(--kosul); }
+.dialog-dugmeler.sol { justify-content: flex-start; margin-top: 6px; }

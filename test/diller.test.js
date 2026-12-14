@@ -8,7 +8,7 @@ require("../ortak/diller/en.js");
 
 const KOK = path.join(__dirname, "..");
 const oku = (p) => fs.readFileSync(path.join(KOK, p), "utf8");
-const KOD = ["ana/ana.js", "ana/depo.js", "ana/disa-aktar.js", "arayuz/uygulama.js", "arayuz/panel.js", "ortak/dal-agaci.js", "ortak/cekirdek.js"];
+const KOD = ["ana/ana.js", "ana/depo.js", "ana/disa-aktar.js", "ana/guncelleme.js", "arayuz/uygulama.js", "arayuz/panel.js", "arayuz/kisayollar.js", "ortak/dal-agaci.js", "ortak/cekirdek.js"];
 
 function koddakiAnahtarlar() {
 	const set = new Set();
@@ -38,6 +38,11 @@ for (const { kod, ad } of Dil.diller().filter((d) => d.kod !== "tr")) {
 	test(`${ad}: koddaki bütün t("…") yazılarının karşılığı var`, () => {
 		const eksik = [...koddakiAnahtarlar()].filter((k) => !(k in sozluk));
 		assert.deepEqual(eksik, []);
+	});
+	test(`${ad}: kısayol eylemlerinin adlarının karşılığı var`, () => {
+		const adlar = [...oku("arayuz/kisayollar.js").matchAll(/\{ id: "[^"]+", ad: "([^"]+)"/g)].map((m) => m[1]);
+		assert.ok(adlar.length >= 10);
+		assert.deepEqual(adlar.filter((k) => !(k in sozluk)), []);
 	});
 	test(`${ad}: sabit HTML yazılarının karşılığı var`, () => {
 		const eksik = [...htmlYazilari()].filter((k) => !(k in sozluk));

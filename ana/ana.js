@@ -95,6 +95,8 @@ app.on("second-instance", (_e, argv) => {
 	if (pencere) { if (pencere.isMinimized()) pencere.restore(); pencere.focus(); if (d) pencere.webContents.send("dosya-ac", d); }
 });
 
+const guncelleme = require("./guncelleme.js");
+
 app.whenReady().then(() => {
 	Menu.setApplicationMenu(null);
 	// Bilgisayardaki yazı tiplerini listeleyebilmek için izin (yalnız kendi sayfamıza)
@@ -106,6 +108,12 @@ app.whenReady().then(() => {
 	Dil.ayarla(dilKodu());
 	depoKur();
 	pencereAc();
+	guncelleme.kur({
+		pencere: () => pencere,
+		ayarOku: () => ayar || {},
+		ayarKaydet: (alanlar) => { ayar = Object.assign(ayar || {}, alanlar); ayarYaz(ayar); },
+		kapatmayaIzinVer: () => { if (pencere) pencere.kapatilabilir = true; },
+	});
 });
 
 app.on("window-all-closed", () => app.quit());

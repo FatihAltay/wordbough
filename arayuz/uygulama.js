@@ -96,6 +96,7 @@
 
 	async function ayarlariGoster() {
 		const dlg = $("#ayarlar");
+		kisayollariCiz();
 		const ciz = async () => {
 			const durum = await masa.depoDurumu();
 			const kap = $("#ayar-yerler");
@@ -420,6 +421,131 @@
 		baglantiDugmesi();
 		dalBloklariniYenile();
 		if (odakla) { const f = kagit.querySelector(`figure.dal-blok[data-id="${id}"]`); if (f) f.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+	}
+
+	// --- Kısayollar -----------------------------------------------------------------------
+
+	function temaDegistir() {
+		const yeni = document.documentElement.dataset.tema === "karanlik" ? "aydinlik" : "karanlik";
+		document.documentElement.dataset.tema = yeni;
+		localStorage.setItem("tema", yeni);
+		dalBloklariniYenile();
+	}
+
+	function kisayolCalistir(id) {
+		switch (id) {
+			case "kaydet": return kaydet(true);
+			case "panel": return panelAc($("#sag").hidden);
+			case "diyalog-ekle": return diyalogEkle();
+			case "tema": return temaDegistir();
+			default:
+				// Dallar paneli eylemleri: panel kapalıysa önce aç
+				if ($("#sag").hidden) panelAc(true);
+				return panel.eylemCalistir(id, {});
+		}
+	}
+
+	let kisayolKaydediliyor = null;
+	function kisayollariCiz() {
+		const K = window.Kisayollar;
+		const tablo = $("#kisayol-tablosu");
+		tablo.innerHTML = "";
+		for (const e of K.EYLEMLER) {
+			const dugme = el("button", { class: "atama", "data-id": e.id, title: e.tur === "tus" ? t("Tıkla, sonra yeni tuşa bas") : t("Tıkla, sonra bu düğmenin üstünde fareyle yap") }, K.goster(K.al(e.id), e.tur));
+			dugme.addEventListener("click", (ev) => { if (e.tur === "tus") kisayolKaydet(e, dugme); else ev.preventDefault(); });
+			if (e.tur !== "tus") dugme.addEventListener("pointerdown", (ev) => fareKaydet(ev, e, dugme));
+			dugme.addEventListener("contextmenu", (ev) => ev.preventDefault());
+			tablo.append(el("tr", null,
+				el("td", null, t(e.ad)),
+				el("td", { class: "tur" }, e.tur === "tus" ? t("Klavye") : e.tur === "tik" ? t("Tıklama") : t("Sürükleme")),
+				el("td", null, dugme),
+				el("td", null, el("button", { class: "mini", title: t("Varsayılana döndür"), onclick: () => { K.varsayilanaDon(e.id); kisayollariCiz(); } }, "↺"))));
+		}
+	}
+
+	function atamaSonucu(e, atama) {
+		const K = window.Kisayollar;
+		const sorun = K.gecersiz(atama, e.tur);
+		if (sorun) { bildir(sorun, true); return kisayollariCiz(); }
+		const kaldirilan = K.ata(e.id, atama);
+		if (kaldirilan) bildir(t("Bu atama “{ad}” eyleminden kaldırıldı.", { ad: t(kaldirilan) }));
+		kisayollariCiz();
+	}
+
+	function kisayolKaydet(e, dugme) {
+		if (kisayolKaydediliyor) return;
+		dugme.textContent = t("Bir tuşa bas…");
+		dugme.classList.add("kayit");
+		const dinle = (k) => {
+			k.preventDefault(); k.stopPropagation();
+			if (k.key === "Escape") { bitir(); return kisayollariCiz(); }
+			const ad = window.Kisayollar.tusAdi(k);
+			if (!ad) return;
+			bitir();
+			atamaSonucu(e, ad);
+		};
+		const bitir = () => { document.removeEventListener("keydown", dinle, true); kisayolKaydediliyor = null; };
+		kisayolKaydediliyor = e.id;
+		document.addEventListener("keydown", dinle, true);
+	}
+
+	function fareKaydet(ev, e, dugme) {
+		const K = window.Kisayollar;
+		if (!dugme.classList.contains("kayit")) {
+			// İlk tıklama kayda başlatır (düz sol tık); sonraki hareket kaydedilir
+			if (ev.button === 0 && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && !ev.metaKey) {
+				ev.preventDefault();
+				dugme.classList.add("kayit");
+				dugme.textContent = e.tur === "surukle" ? t("Fare düğmesini basılı tutarak sürükle…") : t("Fareyle tıkla…");
+				kisayolKaydediliyor = e.id;
+				const iptal = (k) => { if (k.key === "Escape") { document.removeEventListener("keydown", iptal, true); kisayolKaydediliyor = null; kisayollariCiz(); } };
+				document.addEventListener("keydown", iptal, true);
+				return;
+			}
+		}
+		ev.preventDefault();
+		const tek = K.fareAdi(ev);
+		if (e.tur === "surukle") { kisayolKaydediliyor = null; return atamaSonucu(e, tek); }
+		// Tıklama: kısa süre içinde ikinci tıklama gelirse çift tıklama sayılır
+		if (dugme._bekleyen) { clearTimeout(dugme._bekleyen); dugme._bekleyen = null; kisayolKaydediliyor = null; return atamaSonucu(e, K.fareAdi(ev, true)); }
+		dugme._bekleyen = setTimeout(() => { dugme._bekleyen = null; kisayolKaydediliyor = null; atamaSonucu(e, tek); }, 350);
+	}
+
+	// --- Güncellemeler ---------------------------------------------------------------------
+
+	let guncellemeBilgisi = null;
+	function guncellemeCiz(g) {
+		guncellemeBilgisi = g;
+		const dugme = $("#btn-guncelle"), durum = $("#guncelleme-durumu");
+		dugme.hidden = g.durum !== "hazir";
+		if (g.durum === "hazir") dugme.textContent = t("Güncelle ({surum})", { surum: g.yeni });
+		durum.hidden = g.durum !== "indiriliyor";
+		if (g.durum === "indiriliyor") durum.textContent = t("Güncelleme indiriliyor… %{yuzde}", { yuzde: g.yuzde || 0 });
+		const bilgi = $("#guncelleme-bilgi");
+		const metinler = {
+			bos: t("Sürüm {surum}", { surum: g.surum }),
+			gelistirme: t("Sürüm {surum} (geliştirme kopyası: güncelleme denetlenmez)", { surum: g.surum }),
+			denetleniyor: t("Denetleniyor…"),
+			guncel: t("Sürüm {surum}: en yeni sürüm bu.", { surum: g.surum }),
+			indiriliyor: t("Yeni sürüm {yeni} indiriliyor… %{yuzde}", { yeni: g.yeni, yuzde: g.yuzde || 0 }),
+			hazir: t("Yeni sürüm {yeni} hazır. Üstteki Güncelle düğmesine bas.", { yeni: g.yeni }),
+			hata: t("Denetlenemedi: {hata}", { hata: g.hata }),
+		};
+		bilgi.textContent = metinler[g.durum] || "";
+		$("#guncelleme-otomatik").checked = g.otomatik !== false;
+		$("#btn-guncelleme-denetle").disabled = g.durum === "gelistirme" || g.durum === "denetleniyor" || g.durum === "indiriliyor";
+	}
+
+	async function guncellemeKur() {
+		masa.guncellemeDegisince(guncellemeCiz);
+		guncellemeCiz(await masa.guncellemeDurumu());
+		$("#btn-guncelleme-denetle").addEventListener("click", () => masa.guncellemeDenetle());
+		$("#guncelleme-otomatik").addEventListener("change", async (e) => guncellemeCiz(await masa.guncellemeOtomatik(e.target.checked)));
+		$("#btn-guncelle").addEventListener("click", async () => {
+			await kaydet(true);
+			bildir(t("Güncelleniyor, uygulama yeniden başlayacak…"));
+			masa.guncellemeKur().catch((e) => bildir(e.message, true));
+		});
 	}
 
 	// --- Diyalog ayarları ------------------------------------------------------------------
@@ -796,6 +922,7 @@
 		$("#btn-ac").addEventListener("click", () => dosyaAc());
 		masa.dosyaAcIstendi((d) => dosyaAc(d));
 		$("#btn-ayarlar").addEventListener("click", ayarlariGoster);
+		guncellemeKur();
 		for (const id of ["#kurulum-dil", "#ayar-dil"]) {
 			const sec = $(id);
 			for (const d of masa.dil.diller) sec.append(el("option", { value: d.kod }, d.ad));
@@ -803,12 +930,8 @@
 			sec.addEventListener("change", async () => { await kaydet(); bildir(t("Dil değişti. Uygulama yeniden yükleniyor…")); masa.dilAyarla(sec.value); });
 		}
 		$("#btn-diyalog-ayar").addEventListener("click", diyalogAyariGoster);
-		$("#btn-tema").addEventListener("click", () => {
-			const yeni = document.documentElement.dataset.tema === "karanlik" ? "aydinlik" : "karanlik";
-			document.documentElement.dataset.tema = yeni;
-			localStorage.setItem("tema", yeni);
-			dalBloklariniYenile();
-		});
+		$("#btn-tema").addEventListener("click", temaDegistir);
+		$("#btn-kisayol-varsayilan").addEventListener("click", () => { window.Kisayollar.varsayilanaDon(); kisayollariCiz(); });
 		$("#btn-ayar-kapat").addEventListener("click", () => $("#ayarlar").close());
 		$("#btn-dallar").addEventListener("click", () => panelAc($("#sag").hidden));
 		$("#btn-diyalog").addEventListener("click", diyalogEkle);
@@ -888,10 +1011,18 @@
 			}
 		}).observe(kagit, { childList: true, subtree: false });
 
-		// Kısayollar
+		// Kısayollar (Ayarlar > Kısayollar'dan değiştirilir)
 		document.addEventListener("keydown", (e) => {
-			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); kaydet(true); }
-			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); panelAc($("#sag").hidden); }
+			if (kisayolKaydediliyor) return;
+			const ad = window.Kisayollar.tusAdi(e);
+			if (!ad) return;
+			const ey = window.Kisayollar.bul("tus", ad);
+			if (!ey) return;
+			const yaziyor = e.target.closest && e.target.closest("input, textarea, select, [contenteditable], #kagit");
+			if (yaziyor && !/^(Ctrl|Alt)\+/.test(ad) && !/^F\d+$/.test(ad)) return; // yazarken düz tuşlar yazıya gider
+			if (document.querySelector("dialog[open]")) return;
+			e.preventDefault();
+			kisayolCalistir(ey.id);
 		});
 
 		// Sağ panel genişliği
@@ -929,6 +1060,6 @@
 		panelAc(localStorage.getItem("panel-acik") === "1");
 	}
 
-	window.Masa = { D, panel, ac, kaydet, farkliKaydet, dosyaAc, diyalogEkle, panelAc, bolumAc, bloklar, yeniBelge, listeyiYenile };
+	window.Masa = { D, panel, guncellemeBilgisi: () => guncellemeBilgisi, ac, kaydet, farkliKaydet, dosyaAc, diyalogEkle, panelAc, bolumAc, bloklar, yeniBelge, listeyiYenile };
 	baslat().catch((e) => bildir("Başlatılamadı: " + e.message, true));
 })();

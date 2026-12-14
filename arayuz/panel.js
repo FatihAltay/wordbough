@@ -1,6 +1,6 @@
 /*
  * Dallar paneli: bir diyalog bölümünü düğümler ve bağlantılar olarak gösterir ve düzenletir.
- * DaVinci Resolve'un Color düğümleri / Unreal Blueprint gibi: çıkıştaki noktayı sürükle,
+ * Çıkıştaki noktayı sürükle,
  * bir düğüme bırak = bağla; boşluğa bırak = yeni düğüm.
  *
  * Bölümün asıl hâli kayıtlı bir diyalog biçiminde (varsayılan .dialogue) yazılmış düz metindir (bolum.metin);
@@ -292,6 +292,118 @@
 			});
 			this.tuval.addEventListener("wheel", (ev) => { ev.preventDefault(); this.yakinlas(ev.deltaY < 0 ? 1.12 : 1 / 1.12, ev.clientX, ev.clientY); }, { passive: false });
 			new ResizeObserver(() => { if (this.graf) this.cizgiler(); }).observe(this.tuval);
+			this.jestKur();
+		}
+
+		/** Tuvaldeki nokta (yakınlaştırmadan bağımsız). */
+		tuvalNoktasi(m) {
+			const tv = this.tuval.getBoundingClientRect(), c = this.kamera;
+			return { x: (m.clientX - tv.left - c.x) / c.z, y: (m.clientY - tv.top - c.y) / c.z };
+		}
+
+		/** Ayarlardaki fare kısayolları: tıklama, çift tıklama, basılı tutup sürükleme. Düz sol tık ayrılmıştır. */
+		jestKur() {
+			const K = window.Kisayollar;
+			this.tuval.addEventListener("contextmenu", (e) => e.preventDefault());
+			this.tuval.addEventListener("pointerdown", (ev) => {
+				if (ev.button === 0 && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) return;
+				if (ev.target.closest(".tuval-araclari, .nokta, button, input, select")) return;
+				const dEl = ev.target.closest(".dugum");
+				const hedef = dEl ? "dugum" : "bosluk";
+				const ad = K.fareAdi(ev);
+				const tik = K.bul("tik", ad, hedef), sur = K.bul("surukle", ad, hedef);
+				if (!tik && !sur) return;
+				ev.preventDefault(); ev.stopPropagation();
+				const kaynak = dEl ? dEl.dataset.ad : null;
+				const bas = { x: ev.clientX, y: ev.clientY };
+				const cikis = dEl && this.nokta(dEl.querySelector(".d-portlar") || dEl);
+				let surukleniyor = false, gecici = null;
+				const temizle_ = () => { if (gecici) gecici.remove(); gecici = null; this.dugumKap.querySelectorAll(".hedef").forEach((x) => x.classList.remove("hedef")); };
+				const hareket = (m) => {
+					if (!surukleniyor && sur && Math.hypot(m.clientX - bas.x, m.clientY - bas.y) > 6) surukleniyor = true;
+					if (!surukleniyor) return;
+					temizle_();
+					if (cikis) { gecici = this.egri(cikis, this.tuvalNoktasi(m), "gecici"); this.svg.append(gecici); }
+					const u = document.elementFromPoint(m.clientX, m.clientY), d = u && u.closest(".dugum");
+					if (d && d !== dEl) d.classList.add("hedef");
+				};
+				const birak = (m) => {
+					removeEventListener("pointermove", hareket); removeEventListener("pointerup", birak);
+					temizle_();
+					const u = document.elementFromPoint(m.clientX, m.clientY), d = u && u.closest(".dugum");
+					if (surukleniyor) this.eylemCalistir(sur.id, { dugum: kaynak, hedefDugum: d ? d.dataset.ad : null, nokta: this.tuvalNoktasi(m) });
+					else if (tik) this.eylemCalistir(tik.id, { dugum: kaynak, nokta: this.tuvalNoktasi(m) });
+				};
+				addEventListener("pointermove", hareket); addEventListener("pointerup", birak);
+			}, true);
+			this.tuval.addEventListener("dblclick", (ev) => {
+				if (ev.target.closest(".tuval-araclari, button, .nokta, input, select")) return;
+				const dEl = ev.target.closest(".dugum");
+				const e = K.bul("tik", K.fareAdi(ev, true), dEl ? "dugum" : "bosluk");
+				if (!e) return;
+				ev.preventDefault();
+				this.eylemCalistir(e.id, { dugum: dEl ? dEl.dataset.ad : null, nokta: this.tuvalNoktasi(ev) });
+			});
+		}
+
+		/** Kısayollarla tetiklenen eylemler (klavyeden gelenlerde b boş olabilir). */
+		eylemCalistir(id, b = {}) {
+			if (!this.belge) return;
+			switch (id) {
+				case "bagli-dugum": return this.bagliDugum(b.dugum, b.hedefDugum, b.nokta);
+				case "dugum-cogalt": return b.dugum !== null && b.dugum !== undefined && this.cogalt(b.dugum);
+				case "dugumden-dene": if (b.dugum === null || b.dugum === undefined) return; this.sec(b.dugum); return this.oynatBaslat(b.dugum);
+				case "bosluk-yeni": return this.yeniDugum({ x: b.nokta.x - GENISLIK / 2, y: b.nokta.y });
+				case "dugum-yeni": return this.yeniDugum();
+				case "dugum-sil": return this.secili && this.dugumSil(this.secili);
+				case "dene": return this.secili !== null && this.oynatBaslat(this.secili || "");
+				case "sigdir": return this.sigdir();
+			}
+		}
+
+		/** Düğümden sürükleyip bırakınca: bir düğüme bırakıldıysa ona, boşluğa bırakıldıysa orada açılan yeni düğüme bağla. */
+		bagliDugum(kaynak, hedefAd, nokta) {
+			const bul = () => C.grafKur(this.belge).dugumler.find((x) => (x.ad || "") === (kaynak || ""));
+			const n = bul();
+			if (!n || !n.ad) return;
+			if (!["git", "akis", "secenek"].includes(n.bitis)) { this.o.bildir(t("Koşullu bir düğümü bağlamak için çıkışındaki noktayı sürükle.")); return; }
+			if (hedefAd) {
+				if (hedefAd === kaynak) return;
+				return this.anlikVe(() => this.baglaIc(n, hedefAd));
+			}
+			const ad = this.yeniDugum({ x: nokta.x - GENISLIK / 2, y: nokta.y });
+			this.baglaIc(bul(), ad);
+			this.secili = ad;
+			this.ciz(); this.duzenCiz(); this.degisti();
+		}
+
+		/** Düğümün sonuna bağlantı: tek çıkışlıysa onu, seçenekliyse yeni bir seçenek ekleyip onu bağlar. */
+		baglaIc(n, hedef) {
+			if (n.bitis === "secenek") {
+				C.secenekEkle(this.belge, n, this.ayar());
+				const n2 = C.grafKur(this.belge).dugumler.find((x) => x.ad === n.ad);
+				C.hedefAyarla(this.belge, n2, n2.portlar[n2.portlar.length - 1], hedef, this.ayar());
+			} else C.hedefAyarla(this.belge, n, n.portlar[0], hedef, this.ayar());
+		}
+
+		/** Düğümün kopyası: aynı satırlar, yeni bir ad, biraz yanında. Çıkışları da aynı yerlere bağlı. */
+		cogalt(ad) {
+			const n = C.grafKur(this.belge).adlar.get(ad);
+			if (!n) return;
+			this.anlik();
+			const L = this.belge.satirlar;
+			let son = n.son;
+			while (son > n.bas + 1 && L[son - 1].tur === "bos") son--;
+			const mevcut = new Set(C.basliklar(this.belge));
+			let yeni = ad + "_kopya", k = 2;
+			while (mevcut.has(yeni)) yeni = ad + "_kopya_" + k++;
+			const kopya = L.slice(n.bas + 1, son).map((s) => { const c = C.satirCozumle(C.satirMetni(s), this.ayar()); c.sonu = ""; return c; });
+			const Y = (tur, a, g) => C.yeniSatir(tur, a, g, this.ayar());
+			C.satirEkle(this.belge, L.length, [Y("bos", {}, 0), Y("baslik", { ad: yeni }, 0), ...kopya]);
+			const k0 = this.konum[ad];
+			if (k0) this.konum[yeni] = { x: k0.x + 50, y: k0.y + 50 };
+			this.secili = yeni;
+			this.ciz(); this.duzenCiz(); this.degisti();
 		}
 
 		tasi(ev, ad) {

@@ -1,6 +1,6 @@
 /*
  * Dal ağacı: düğüm grafiğini kâğıtta gösterilecek iç içe satırlara çevirir
- * (YouTube / Reddit yorumlarındaki gibi: her cevap bir öncekinin altında, içeride).
+ * (her cevap bir öncekinin altında, bir kademe içeride).
  *
  * Birleşen dallar (birden fazla yerden gelinen düğüm) bir kez gösterilir: bütün gelen
  * yolların ortak atasının altında, dallardan sonra. Dallarda "→ … kısmına geçer" yazar.

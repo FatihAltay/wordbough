@@ -180,7 +180,7 @@ async function main() {
 		await foto("2b_aydinlik.png");
 		await tikla("#btn-tema");
 
-		// Kâğıtta iç içe (yorum zinciri gibi)
+		// Kâğıtta iç içe görünüm
 		const kagitSatirlari = await js(`[...document.querySelectorAll("#kagit .dal-satir")].map(e => getComputedStyle(e).getPropertyValue("--d").trim() + "|" + e.className.replace("dal-satir t-", "") + "|" + e.textContent)`);
 		console.log("  kâğıttaki dal:\n" + kagitSatirlari.map((x) => { const [d, t, m] = x.split("|"); return "    " + "  ".repeat(+d) + `[${t}] ${m}`; }).join("\n"));
 		kontrol(kagitSatirlari.some((x) => x.startsWith("4|konusma|Kuzgun: Ada")), "kâğıtta ikinci seviye dal içeride görünüyor");
@@ -302,6 +302,62 @@ async function main() {
 		await bekle(3500);
 		const geldi = await js(`document.querySelector("#kagit").textContent.includes("Bu ormanın bekçisiyim.")`);
 		kontrol(geldi, "dışarıda değişen dosya uygulamaya geri geldi");
+
+		// 8b) Kısayollar: fare hareketleri ve klavye, Ayarlar'dan değiştirme
+		const fareD = (tip, x, y, dugme = "left", degistirici = 0, sayi = 1) => gonder("Input.dispatchMouseEvent", { type: tip, x, y, button: dugme, buttons: tip === "mouseReleased" ? 0 : (dugme === "right" ? 2 : dugme === "middle" ? 4 : 1), clickCount: sayi, modifiers: degistirici });
+		const ALT = 1, CTRL = 2;
+		const tikla2 = async (x, y, dugme, degistirici) => { await fareD("mousePressed", x, y, dugme, degistirici); await fareD("mouseReleased", x, y, dugme, degistirici); await bekle(250); };
+		const surukle2 = async (x, y, x2, y2, dugme, degistirici = 0) => { await fareD("mousePressed", x, y, dugme, degistirici); for (let k = 1; k <= 10; k++) await fareD("mouseMoved", x + ((x2 - x) * k) / 10, y + ((y2 - y) * k) / 10, dugme, degistirici); await fareD("mouseReleased", x2, y2, dugme, degistirici); await bekle(300); };
+		const dugumSayisi = () => js(`Masa.panel.graf.dugumler.length`);
+		const tuvalKutusu = () => js(`(() => { const r = document.querySelector("#panel .tuval").getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()`);
+		await js(`Masa.ac("İlk hikâyem")`); await bekle(400);
+		await js(`Masa.panelAc(true); Masa.diyalogEkle()`); await bekle(500);
+		await js(`Masa.panel.sigdir()`); await bekle(200);
+		let [bx, by] = await merkez('.dugum[data-ad="baslangic"] .d-govde');
+		let tk = await tuvalKutusu();
+		await surukle2(bx, by, bx, Math.min(by + 170, tk[3] - 60), "right");
+		kontrol((await dugumSayisi()) === 2 && (await js(`Masa.panel.graf.adlar.get("baslangic").portlar[0].hedef`)) !== "END", "sağ tık + sürükle (boşluğa): bağlı yeni düğüm açıldı");
+		await js(`Masa.panel.sigdir()`); await bekle(200);
+		tk = await tuvalKutusu();
+		await fareD("mousePressed", tk[2] - 60, tk[1] + 70, "left", 0, 1); await fareD("mouseReleased", tk[2] - 60, tk[1] + 70, "left", 0, 1);
+		await fareD("mousePressed", tk[2] - 60, tk[1] + 70, "left", 0, 2); await fareD("mouseReleased", tk[2] - 60, tk[1] + 70, "left", 0, 2); await bekle(400);
+		kontrol((await dugumSayisi()) === 3, "boşluğa çift tık: yeni düğüm");
+		const [kIki, kUc] = await js(`Masa.panel.graf.dugumler.slice(1).map(n => n.ad)`);
+		await js(`Masa.panel.sigdir()`); await bekle(200);
+		const [ix, iy] = await merkez(`.dugum[data-ad="${kIki}"] .d-govde`), [ux, uy] = await merkez(`.dugum[data-ad="${kUc}"] .d-govde`);
+		await surukle2(ix, iy, ux, uy, "right");
+		kontrol((await js(`Masa.panel.graf.adlar.get(${JSON.stringify(kIki)}).portlar[0].hedef`)) === kUc, "sağ tık + sürükle (bir düğüme): bağlandı");
+		[bx, by] = await merkez('.dugum[data-ad="baslangic"] .d-govde');
+		await tikla2(bx, by, "left", CTRL);
+		kontrol((await dugumSayisi()) === 4 && (await js(`!!Masa.panel.graf.adlar.get("baslangic_kopya")`)), "Ctrl + sol tık: düğüm çoğaltıldı");
+		await js(`Masa.panel.sigdir()`); await bekle(200);
+		const [cx2, cy2] = await merkez(`.dugum[data-ad="${kIki}"] .d-govde`);
+		await tikla2(cx2, cy2, "right", CTRL);
+		kontrol((await js(`Masa.panel.oynat && Masa.panel.oynat.simdiki`)) === kIki, "Ctrl + sağ tık: o düğümden dene açıldı");
+		const tus = async (key, code, kod, degistirici = 0) => { await gonder("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: kod, modifiers: degistirici }); await gonder("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: kod, modifiers: degistirici }); await bekle(300); };
+		await js(`document.activeElement && document.activeElement.blur(); Masa.panel.oynat = null; Masa.panel.sec("baslangic_kopya")`);
+		await tus("Delete", "Delete", 46);
+		kontrol((await dugumSayisi()) === 3, "Delete: seçili düğüm silindi");
+		await js(`document.activeElement && document.activeElement.blur(); Masa.panel.oynat = null; Masa.panel.sec("baslangic")`);
+		await tus("F5", "F5", 116);
+		kontrol((await js(`Masa.panel.oynat && Masa.panel.oynat.simdiki`)) === "baslangic", "F5: seçili düğümden dene");
+		// Ayarlar > Kısayollar
+		await tikla("#btn-ayarlar"); await bekle(300);
+		await tikla('#kisayol-tablosu button.atama[data-id="kaydet"]');
+		await tus("k", "KeyK", 75, CTRL);
+		kontrol((await js(`Kisayollar.al("kaydet")`)) === "Ctrl+K", "klavye ataması değiştirildi: Kaydet = Ctrl+K");
+		await tikla('#kisayol-tablosu button.atama[data-id="kaydet"]');
+		await tus("d", "KeyD", 68, CTRL);
+		kontrol((await js(`[Kisayollar.al("kaydet"), Kisayollar.al("panel")]`)).join("|") === "Ctrl+D|", "aynı tuş başka eylemdeyse oradan kaldırıldı (Dallar paneli)");
+		const [ax, ay] = await merkez('#kisayol-tablosu button.atama[data-id="dugum-cogalt"]');
+		await tikla2(ax, ay, "left", 0);
+		await tikla2(ax, ay, "left", ALT); await bekle(500);
+		kontrol((await js(`Kisayollar.al("dugum-cogalt")`)) === "Alt+Sol", "fare ataması değiştirildi: Düğümü çoğalt = Alt + sol tık");
+		await js(`document.querySelector('#kisayol-tablosu').scrollIntoView({ block: "center" })`);
+		await foto("8b_kisayollar.png", "#ayarlar");
+		await tikla("#btn-kisayol-varsayilan"); await bekle(200);
+		kontrol((await js(`[Kisayollar.al("kaydet"), Kisayollar.al("panel"), Kisayollar.al("dugum-cogalt")]`)).join("|") === "Ctrl+S|Ctrl+D|Ctrl+Sol", "hepsi varsayılana döndü");
+		await js(`document.querySelector("#ayarlar").close()`);
 
 		// 9) İngilizce: dili Ayarlar'dan değiştir, ekranları dolaş, Türkçe kalan arayüz yazısı var mı?
 		const sayfaHatalariTr = await js(`window.__hatalar`);

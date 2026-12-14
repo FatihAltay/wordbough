@@ -1,7 +1,15 @@
 # Gizlilik / Privacy
 
 Wordbough bir masaüstü uygulamasıdır. Hesap, telemetri, reklam veya analiz yoktur.
-**Uygulama internete hiç bağlanmaz**; belgelerin bilgisayarından çıkmaz.
+Belgelerin bilgisayarından çıkmaz.
+
+Uygulamanın kendiliğinden yaptığı tek ağ bağlantısı:
+
+| Ne zaman | Nereye | Ne gönderilir |
+|---|---|---|
+| Açılıştan kısa süre sonra ve 6 saatte bir; ya da "Şimdi denetle" | `github.com` / `api.github.com` (bu projenin Releases sayfası) ve yeni sürüm varsa indirme sunucusu | Hiçbir kişisel bilgi; yalnız en yeni sürümün bilgisi ve kurulum dosyası istenir |
+
+Bunu **⚙ Ayarlar → Güncellemeler**'den kapatabilirsin; kapalıyken uygulama hiç internete çıkmaz.
 
 Belgelerin durduğu yerler (hepsi senin bilgisayarında):
 
@@ -15,6 +23,8 @@ Belgelerin durduğu yerler (hepsi senin bilgisayarında):
 
 Uygulama yalnız senin seçtiğin dosya ve klasörlere yazar. Portre klasöründen yalnız `ad_ifade.png` biçimindeki resimleri okur.
 
-*English: no accounts, telemetry, ads or analytics, and **no network access at all**. Documents stay on
-your computer: in the app data folder, in the two backup folders you choose, and wherever you save copies
-or link `.dialogue` files.*
+*English: no accounts, telemetry, ads or analytics. Documents stay on your computer: in the app data folder,
+in the two backup folders you choose, and wherever you save copies or link `.dialogue` files. The only
+network access is the update check: shortly after start, every 6 hours or when you press "Check now", the app
+asks this project's GitHub Releases for the latest version and downloads the installer if there is a newer one.
+No personal data is sent. You can turn it off in **⚙ Settings → Updates**; then the app never goes online.*

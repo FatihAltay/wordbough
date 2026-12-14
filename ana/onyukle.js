@@ -11,7 +11,7 @@ const kanallar = [
 	"kurulum-durumu", "kurulumu-bitir", "klasor-sec", "klasoru-ac", "depo-durumu",
 	"listele", "oku", "yaz", "sil", "yeniden-adlandir", "eski-surumler", "eski-surumu-oku", "yeni-ad", "kapat",
 	"word-kaydet", "pdf-kaydet", "dosyayi-goster", "word-ac",
-	"farkli-kaydet", "dis-yaz", "hikaye-ac", "baslangic-dosyasi", "portre-oku", "ayar-dosyasi-ac", "dil-ayarla",
+	"farkli-kaydet", "dis-yaz", "hikaye-ac", "baslangic-dosyasi", "portre-oku", "ayar-dosyasi-ac", "dil-ayarla", "guncelleme-durumu", "guncelleme-denetle", "guncelleme-otomatik", "guncelleme-kur",
 	"baglanti-dosyasi-sec", "baglanti-dosyasi-ac", "baglanti-oku", "baglanti-yaz", "baglanti-izle",
 ];
 
@@ -20,6 +20,7 @@ for (const k of kanallar) masa[k.replace(/-(.)/g, (_, h) => h.toUpperCase())] = 
 masa.dil = ipcRenderer.sendSync("dil");
 masa.baglantiDegisince = (fn) => ipcRenderer.on("baglanti-degisti", (_e, d, m) => fn(d, m));
 masa.dosyaAcIstendi = (fn) => ipcRenderer.on("dosya-ac", (_e, d) => fn(d));
+masa.guncellemeDegisince = (fn) => ipcRenderer.on("guncelleme", (_e, d) => fn(d));
 masa.kapanmadanOnce = (fn) => ipcRenderer.on("kapanmadan-once", () => fn());
 
 contextBridge.exposeInMainWorld("masa", masa);
