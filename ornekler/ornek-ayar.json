@@ -1,0 +1,23 @@
+{
+	"_aciklama": "Örnek diyalog ayarları. Wordbough'da Dallar paneli > Ayarlar > Ayar dosyasından al ile seç. Kendi oyununa göre değiştir.",
+	"karakterler": ["Ada", "Kuzgun", "Bekçi"],
+	"ifadeler": ["normal", "mutlu", "uzgun", "sasirmis", "kizgin"],
+	"yonler": ["asagi", "yukari", "sol", "sag"],
+	"degisken_oneki": "hikaye",
+	"portre_klasoru": "portreler",
+	"komutlar": [
+		{ "ad": "yuru", "etiket": "Yürü", "aciklama": "Karakter o yöne yürür",
+			"parametreler": [{ "ad": "kim", "tur": "karakter" }, { "ad": "yon", "tur": "yon" }, { "ad": "adim", "tur": "sayi", "varsayilan": "1" }] },
+		{ "ad": "bak", "etiket": "Bak", "aciklama": "Karakter bir yöne ya da başka bir karaktere döner",
+			"parametreler": [{ "ad": "kim", "tur": "karakter" }, { "ad": "yon", "tur": "yon_veya_karakter" }] },
+		{ "ad": "bekle", "etiket": "Bekle", "aciklama": "Biraz bekler (saniye)",
+			"parametreler": [{ "ad": "sn", "tur": "sayi", "varsayilan": "1" }] },
+		{ "ad": "gizle", "etiket": "Gizle", "aciklama": "Karakter sahneden kaybolur", "parametreler": [{ "ad": "kim", "tur": "karakter" }] },
+		{ "ad": "goster", "etiket": "Göster", "aciklama": "Karakter geri gelir", "parametreler": [{ "ad": "kim", "tur": "karakter" }] },
+		{ "ad": "muzik", "etiket": "Müzik çal", "aciklama": "Adı verilen müziği çalar", "parametreler": [{ "ad": "ad", "tur": "metin" }] },
+		{ "ad": "ses", "etiket": "Ses çal", "aciklama": "Adı verilen sesi bir kez çalar", "parametreler": [{ "ad": "ad", "tur": "metin" }] }
+	],
+	"kosullar": [
+		{ "ad": "esya_var", "etiket": "Eşyası varsa", "parametreler": [{ "ad": "id", "tur": "metin" }] }
+	]
+}

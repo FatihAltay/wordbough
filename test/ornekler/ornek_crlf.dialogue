@@ -1,0 +1,60 @@
+# Örnek diyalog: Wordbough testleri için. Karakterler uydurmadır.
+
+~ kuzgun
+if hikaye.kapi_acildi
+	Kuzgun: [#mutlu] Demek kulenin kapısını açtın!
+	if hikaye.adini_soyledi
+		Kuzgun: Adını bile söylemişsin, cesursun.
+	else
+		Kuzgun: [#sasirmis] Ama adını söylememişsin... Ne gizemli!
+	=> END
+Kuzgun: [#mutlu] Merhaba yolcu! Bu kuleye pek kimse gelmez.
+Kuzgun: Pelerinin ne kadar ıslak... Uzaklardan mı geldin?
+- Teşekkür ederim!
+	Kuzgun: [#utangac] Rica ederim. Bu sabah merdivenlerde başka birini gördüm.
+- Sen kimsin?
+	Kuzgun: [#sasirmis] Ben mi? Ben bu kulenin en eski kuzgunuyum!
+	Kuzgun: Yukarıda biri seni bekliyor olabilir.
+$> hikaye.kuzgunla_konustu = true
+=> END
+
+~ bekci
+if hikaye.kapi_acildi
+	Bekçi: [#mutlu] Tekrar hoş geldin Ada!
+	=> END
+Bekçi: [#sasirmis] Aa! Burada başka biri olduğunu bilmiyordum.
+$> yuru("bekci", "sag", 1)
+$> bak("bekci", "ada")
+Ada: [#utangac] Korkma... Ben de seni görünce şaşırdım.
+$> yuru("ada", "sag", 1)
+Bekçi: [#mutlu] Ben bu kapının bekçisiyim. Senin adın ne?
+- Ada.
+	$> hikaye.adini_soyledi = true
+	Bekçi: [#mutlu] Ada... Güzel bir isim.
+- (Sessiz kal)
+	Bekçi: Konuşmak istemiyorsun galiba. Sorun değil.
+if hikaye.kuzgunla_konustu
+	Bekçi: Kuzgunla konuştun mu? Hep yolculardan bahseder.
+$> hikaye.kapi_acildi = true
+$> bak("bekci", "yukari")
+$> bekle(0.6)
+$> bak("bekci", "ada")
+Bu cümlenin konuşanı yok, anlatıcı gibi görünür.
+=> END
+
+~ tabela
+"Kuzeyde kule, doğuda köy."
+Altına biri minicik harflerle "Kuzguna inanma." yazmış.
+=> END
+
+~ anahtar
+Yerde paslı bir anahtar var.
+- Al
+	if esya_ver("anahtar")
+		$> hikaye.anahtar_alindi = true
+		$> gizle("anahtar")
+		Anahtarı aldın.
+	else
+		Ceplerin dolu.
+- Bırak
+=> END

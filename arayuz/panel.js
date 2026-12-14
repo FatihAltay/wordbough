@@ -1,0 +1,796 @@
+/*
+ * Dallar paneli: bir diyalog bölümünü düğümler ve bağlantılar olarak gösterir ve düzenletir.
+ * DaVinci Resolve'un Color düğümleri / Unreal Blueprint gibi: çıkıştaki noktayı sürükle,
+ * bir düğüme bırak = bağla; boşluğa bırak = yeni düğüm.
+ *
+ * Bölümün asıl hâli kayıtlı bir diyalog biçiminde (varsayılan .dialogue) yazılmış düz metindir (bolum.metin);
+ * panel bu metni okur, değiştirir ve degisince() ile geri verir.
+ */
+(function () {
+	"use strict";
+	const C = window.DiyalogCekirdek;
+
+	function el(etiket, oz, ...cocuk) {
+		const e = document.createElement(etiket);
+		if (oz) for (const [k, v] of Object.entries(oz)) {
+			if (v === undefined || v === null || v === false) continue;
+			if (k === "class") e.className = v;
+			else if (k === "style") e.style.cssText = v;
+			else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+			else if (k === "value") e.value = v;
+			else if (v === true) e.setAttribute(k, "");
+			else e.setAttribute(k, v);
+		}
+		for (const c of cocuk.flat()) if (c !== null && c !== undefined && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
+		return e;
+	}
+
+	const GENISLIK = 250;
+	const ss = (ad) => `.dugum[data-ad="${CSS.escape(ad || "")}"]`;
+	const temizle = (m) => window.DalAgaci.temizle(m);
+	const t = (m, d) => window.Dil.t(m, d);
+
+	class DalPaneli {
+		constructor(kap, secenekler) {
+			this.kap = kap;
+			this.o = secenekler; // { ayar(), karakterler(), degisince(metin, konum), bildir(m) }
+			this.bolum = null;
+			this.belge = null;
+			this.graf = null;
+			this.konum = {};
+			this.kamera = { x: 30, y: 30, z: 0.9 };
+			this.secili = null;
+			this.geri = [];
+			this.kur();
+		}
+
+		ayar() { return this.o.ayar(); }
+
+		kur() {
+			this.kap.innerHTML = "";
+			this.tuval = el("div", { class: "tuval" });
+			this.ic = el("div", { class: "tuval-ic" });
+			this.svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+			this.svg.setAttribute("class", "baglantilar");
+			this.dugumKap = el("div", { class: "dugumler" });
+			this.ic.append(this.svg, this.dugumKap);
+			this.araclar = el("div", { class: "tuval-araclari" },
+				el("button", { class: "ana", title: "Yeni bir düğüm (konuşma parçası)", onclick: () => this.yeniDugum() }, "+ Düğüm"),
+				el("button", { title: "Düğümleri yukarıdan aşağı yeniden diz", onclick: () => { this.konum = {}; this.ciz(); this.sigdir(); this.degisti(false); } }, "Diz"),
+				el("button", { title: "Hepsini görecek kadar uzaklaş", onclick: () => this.sigdir() }, "Sığdır"),
+				el("button", { title: "Geri al", onclick: () => this.geriAl() }, "↶"));
+			this.ipucu = el("div", { class: "tuval-ipucu" }, "Noktayı sürükle: düğüme bırak = bağla, boşluğa bırak = yeni düğüm");
+			this.tuval.append(this.ic, this.araclar, this.ipucu);
+			this.duzen = el("div", { class: "dugum-duzen" });
+			this.kap.append(this.tuval, this.duzen);
+			this.tuvalOlaylari();
+		}
+
+		/** bolum: { id, ad, metin, konum } */
+		yukle(bolum) {
+			this.bolum = bolum;
+			this.belge = C.belgeOku(bolum.metin || "", this.ayar());
+			this.konum = Object.assign({}, bolum.konum || {});
+			this.geri = [];
+			this.secili = null;
+			this.oynat = null;
+			this.ciz();
+			const bas = this.graf.dugumler.find((n) => n.gelen === 0 && n.ad) || this.graf.dugumler[0];
+			if (bas) this.sec(bas.ad || "");
+			requestAnimationFrame(() => this.sigdir());
+		}
+
+		bos() {
+			this.bolum = null;
+			this.belge = null;
+			this.dugumKap.innerHTML = "";
+			this.svg.innerHTML = "";
+			this.duzen.innerHTML = "";
+			this.duzen.append(el("p", { class: "bos-mesaj" }, "Belgede diyalog yok. Üstteki “+ Diyalog” ile kâğıda bir diyalog ekle; dalları burada kurarsın."));
+		}
+
+		metin() { return C.belgeYaz(this.belge); }
+
+		anlik() {
+			const m = this.metin();
+			if (this.geri[this.geri.length - 1] !== m) this.geri.push(m);
+			if (this.geri.length > 100) this.geri.shift();
+		}
+
+		geriAl() {
+			if (!this.geri.length) return;
+			let m = this.geri.pop();
+			if (m === this.metin() && this.geri.length) m = this.geri.pop();
+			this.belge = C.belgeOku(m, this.ayar());
+			this.ciz(); this.duzenCiz(); this.degisti();
+		}
+
+		degisti(metinDegisti = true) {
+			this.bolum.metin = this.metin();
+			this.bolum.konum = this.konum;
+			this.o.degisince(this.bolum, metinDegisti);
+		}
+
+		// --- Çizim ------------------------------------------------------------------
+
+		ciz() {
+			if (!this.belge) return;
+			this.graf = C.grafKur(this.belge);
+			this._uyariSayilari = this.uyariSayilari();
+			this.dugumKap.innerHTML = "";
+			for (const n of this.graf.dugumler) this.dugumKap.append(this.dugumYap(n));
+			this.yerlestir();
+			for (const n of this.graf.dugumler) {
+				const e = this.dugumKap.querySelector(ss(n.ad)), k = this.konum[n.ad || ""];
+				e.style.left = k.x + "px"; e.style.top = k.y + "px";
+			}
+			this.cizgiler();
+			this.kamerayiUygula();
+		}
+
+		dugumYap(n) {
+			const ad = n.ad || "";
+			const e = el("div", { class: "dugum" + (this.secili === ad ? " secili" : "") + (n.gelen === 0 && n.ad ? " baslangic" : ""), "data-ad": ad });
+			e.append(el("div", { class: "giris" }));
+			const bas = el("div", { class: "d-baslik", title: "Sürükleyerek taşı" },
+				n.gelen === 0 && n.ad ? el("span", { class: "rozet" }, "Başlangıç") : "",
+				el("span", { class: "ad" }, n.ad || "(adsız)"),
+				this._uyariSayilari && this._uyariSayilari.get(ad) ? el("span", { class: "uyari-rozet", title: "Bu düğümde uyarı var" }, "⚠ " + this._uyariSayilari.get(ad)) : "",
+				n.ad ? el("button", { class: "mini", title: "Düğümü sil", onclick: (ev) => { ev.stopPropagation(); this.dugumSil(n.ad); } }, "×") : "");
+			e.append(bas);
+			const govde = el("div", { class: "d-govde" });
+			const satirlar = [];
+			(function gez(l, d) { for (const x of l) { satirlar.push([x, d]); gez(x.cocuklar, d + 1); } })(n.govde, 0);
+			if (!satirlar.length) govde.append(el("div", { class: "d-bos" }, "Boş"));
+			for (const [x, d] of satirlar.slice(0, 6)) govde.append(this.satirOzeti(x, d));
+			if (satirlar.length > 6) govde.append(el("div", { class: "d-bos" }, `ve ${satirlar.length - 6} satır daha`));
+			e.append(govde);
+			if (n.karmasik && n.ad) e.append(el("div", { class: "d-uyari" }, "İç içe dallar",
+				el("button", { class: "mini", onclick: (ev) => { ev.stopPropagation(); this.anlikVe(() => C.dugumlereAyir(this.belge, this.ayar(), n.ad)); } }, "Ayır")));
+			const portlar = el("div", { class: "d-portlar" });
+			n.portlar.forEach((p, k) => {
+				const son = p.hedef === "END" || p.hedef === "END!";
+				const yazi = p.tur === "secenek" ? temizle(p.etiket) || "…" : p.tur === "kosul" ? (p.kosulTur === "else" ? t("Değilse") : window.DalAgaci.kosulYazisi(p.etiket, this.ayar().degisken_oneki)) : p.tur === "degilse_yok" ? t("Değilse") : t("Sonra");
+				const pe = el("div", { class: `port port-${p.tur}` + (p.ortuk ? " ortuk" : ""), "data-k": k },
+					el("span", { class: "p-yazi", title: yazi }, yazi),
+					son ? el("span", { class: "p-son", title: "Konuşma burada biter" }, "son") : "",
+					el("span", { class: "p-dugmeler" },
+						!son ? el("button", { class: "mini", title: "Bağlantıyı kopar, konuşma burada bitsin", onclick: (ev) => { ev.stopPropagation(); this.hedefVer(n.ad, k, "END"); } }, "■") : "",
+						p.tur === "secenek" || p.tur === "kosul" ? el("button", { class: "mini", title: "Bu çıkışı sil", onclick: (ev) => { ev.stopPropagation(); this.anlikVe(() => C.portSil(this.belge, n, p, this.ayar())); } }, "×") : ""),
+					el("span", { class: "nokta", title: "Sürükle ve bırak" }));
+				pe.querySelector(".nokta").addEventListener("pointerdown", (ev) => this.baglantiBaslat(ev, n, k));
+				portlar.append(pe);
+			});
+			e.append(portlar);
+			e.append(el("div", { class: "d-ekle" },
+				el("button", { class: "mini", disabled: !["git", "akis", "secenek"].includes(n.bitis), onclick: (ev) => { ev.stopPropagation(); this.anlikVe(() => C.secenekEkle(this.belge, n, this.ayar())); } }, "+ seçenek"),
+				el("button", { class: "mini", disabled: !["git", "akis", "kosul"].includes(n.bitis), onclick: (ev) => { ev.stopPropagation(); this.anlikVe(() => C.kosulEkle(this.belge, n, this.ayar(), this.ayar().degisken_oneki + ".olay")); } }, "+ koşul")));
+			e.addEventListener("pointerdown", (ev) => { if (!ev.target.closest("button, .nokta")) this.sec(ad); });
+			bas.addEventListener("pointerdown", (ev) => { if (!ev.target.closest("button")) this.tasi(ev, ad); });
+			return e;
+		}
+
+		satirOzeti(x, d) {
+			const s = x.s;
+			let ic;
+			if (s.tur === "konusma") ic = [el("b", null, s.ad + ": "), temizle(s.metin) || "…"];
+			else if (s.tur === "anlatici") ic = [el("i", null, temizle(s.metin) || "…")];
+			else if (s.tur === "secenek") ic = ["↳ " + temizle(s.metin)];
+			else if (s.tur === "kosul") ic = [s.kosulTur === "else" ? t("Değilse") : t("Eğer {kosul}", { kosul: window.DalAgaci.kosulYazisi(s.kosul, this.ayar().degisken_oneki) })];
+			else if (s.tur === "git") ic = ["→ " + s.hedef];
+			else ic = [s.ham.trim()];
+			return el("div", { class: "d-satir t-" + s.tur, style: d ? `padding-left:${d * 10}px` : "" }, ...ic);
+		}
+
+		yerlestir() {
+			const g = this.graf;
+			const eksik = g.dugumler.filter((n) => !this.konum[n.ad || ""]);
+			if (!eksik.length) return;
+			const boy = (n) => { const e = this.dugumKap.querySelector(ss(n.ad)); return e ? e.offsetHeight : 140; };
+			const aralik = GENISLIK + 50;
+			if (Object.keys(this.konum).length) {
+				for (const n of eksik) {
+					const kaynak = g.dugumler.find((x) => this.konum[x.ad || ""] && x.portlar.some((p) => p.hedef === n.ad));
+					let yer;
+					if (kaynak) { const k = this.konum[kaynak.ad || ""]; yer = { x: k.x, y: k.y + boy(kaynak) + 80 }; }
+					else { const ks = Object.values(this.konum); yer = { x: Math.min(...ks.map((k) => k.x)), y: Math.max(...ks.map((k) => k.y)) + 240 }; }
+					while (Object.values(this.konum).some((k) => Math.abs(k.x - yer.x) < aralik - 10 && Math.abs(k.y - yer.y) < 110)) yer.x += aralik;
+					this.konum[n.ad || ""] = yer;
+				}
+				return;
+			}
+			// Katman katman: başlangıçtan aşağı doğru
+			const katman = new Map(), sira = [], kuyruk = [];
+			const isle = () => {
+				while (kuyruk.length) {
+					const n = kuyruk.shift(); sira.push(n);
+					for (const p of [...n.portlar, ...n.icBaglantilar]) { const h = g.adlar.get(p.hedef); if (h && !katman.has(h)) { katman.set(h, katman.get(n) + 1); kuyruk.push(h); } }
+				}
+			};
+			const kokler = g.dugumler.filter((n) => n.gelen === 0);
+			for (const r of (kokler.length ? kokler : g.dugumler.slice(0, 1))) if (!katman.has(r)) { katman.set(r, 0); kuyruk.push(r); isle(); }
+			for (const n of g.dugumler) if (!katman.has(n)) { katman.set(n, 0); kuyruk.push(n); isle(); }
+			const katmanlar = [];
+			for (const n of sira) (katmanlar[katman.get(n)] = katmanlar[katman.get(n)] || []).push(n);
+			const enGenis = Math.max(...katmanlar.map((k) => (k ? k.length : 0)));
+			let y = 0;
+			for (const l of katmanlar) {
+				if (!l) continue;
+				const bas = ((enGenis - l.length) * aralik) / 2;
+				let uzun = 0;
+				l.forEach((n, j) => { this.konum[n.ad || ""] = { x: bas + j * aralik, y }; uzun = Math.max(uzun, boy(n)); });
+				y += uzun + 80;
+			}
+		}
+
+		nokta(e) {
+			const r = e.getBoundingClientRect(), tv = this.tuval.getBoundingClientRect(), c = this.kamera;
+			return { x: (r.left + r.width / 2 - tv.left - c.x) / c.z, y: (r.top + r.height / 2 - tv.top - c.y) / c.z };
+		}
+
+		egri(a, b, sinif) {
+			const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+			const dy = b.y < a.y + 10 ? 130 : Math.max(36, (b.y - a.y) / 2);
+			p.setAttribute("d", `M${a.x},${a.y} C${a.x},${a.y + dy} ${b.x},${b.y - dy} ${b.x},${b.y}`);
+			p.setAttribute("class", sinif || "");
+			return p;
+		}
+
+		cizgiler() {
+			this.svg.innerHTML = "";
+			for (const n of this.graf.dugumler) {
+				const e = this.dugumKap.querySelector(ss(n.ad));
+				n.portlar.forEach((p, k) => {
+					const h = this.graf.adlar.get(p.hedef);
+					const he = h && this.dugumKap.querySelector(ss(h.ad) + " .giris");
+					const pe = e.querySelector(`.port[data-k="${k}"] .nokta`);
+					if (he && pe) this.svg.append(this.egri(this.nokta(pe), this.nokta(he), "port-" + p.tur + (p.ortuk ? " kesik" : "")));
+				});
+				for (const ic of n.icBaglantilar) {
+					const h = this.graf.adlar.get(ic.hedef);
+					const he = h && this.dugumKap.querySelector(ss(h.ad) + " .giris");
+					if (he) this.svg.append(this.egri(this.nokta(e.querySelector(".d-govde")), this.nokta(he), "ic kesik"));
+				}
+			}
+		}
+
+		kamerayiUygula() {
+			const c = this.kamera;
+			this.ic.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.z})`;
+			this.tuval.style.backgroundPosition = `${c.x}px ${c.y}px`;
+			this.tuval.style.backgroundSize = `${20 * c.z}px ${20 * c.z}px`;
+		}
+
+		sigdir() {
+			const ks = Object.values(this.konum);
+			const tv = this.tuval;
+			if (!ks.length || !tv.clientWidth) return;
+			const minX = Math.min(...ks.map((k) => k.x)), maxX = Math.max(...ks.map((k) => k.x)) + GENISLIK, minY = Math.min(...ks.map((k) => k.y));
+			let maxY = minY + 100;
+			this.dugumKap.querySelectorAll(".dugum").forEach((e) => (maxY = Math.max(maxY, parseFloat(e.style.top) + e.offsetHeight)));
+			const z = Math.min(1, Math.max(0.3, Math.min((tv.clientWidth - 40) / (maxX - minX), (tv.clientHeight - 90) / (maxY - minY + 20))));
+			this.kamera = { z, x: (tv.clientWidth - (maxX - minX) * z) / 2 - minX * z, y: 56 - minY * z };
+			this.kamerayiUygula();
+		}
+
+		yakinlas(kat, mx, my) {
+			const tv = this.tuval.getBoundingClientRect(), c = this.kamera;
+			const z = Math.min(2, Math.max(0.25, c.z * kat));
+			const px = (mx - tv.left - c.x) / c.z, py = (my - tv.top - c.y) / c.z;
+			c.z = z; c.x = mx - tv.left - px * z; c.y = my - tv.top - py * z;
+			this.kamerayiUygula();
+		}
+
+		tuvalOlaylari() {
+			this.tuval.addEventListener("pointerdown", (ev) => {
+				if (ev.target.closest(".dugum, .tuval-araclari")) return;
+				const b = { x: ev.clientX, y: ev.clientY, cx: this.kamera.x, cy: this.kamera.y };
+				this.tuval.classList.add("kayiyor");
+				const h = (m) => { this.kamera.x = b.cx + m.clientX - b.x; this.kamera.y = b.cy + m.clientY - b.y; this.kamerayiUygula(); };
+				const bit = () => { this.tuval.classList.remove("kayiyor"); removeEventListener("pointermove", h); removeEventListener("pointerup", bit); };
+				addEventListener("pointermove", h); addEventListener("pointerup", bit);
+			});
+			this.tuval.addEventListener("wheel", (ev) => { ev.preventDefault(); this.yakinlas(ev.deltaY < 0 ? 1.12 : 1 / 1.12, ev.clientX, ev.clientY); }, { passive: false });
+			new ResizeObserver(() => { if (this.graf) this.cizgiler(); }).observe(this.tuval);
+		}
+
+		tasi(ev, ad) {
+			ev.preventDefault();
+			const b = { x: ev.clientX, y: ev.clientY, k: { ...this.konum[ad] } };
+			const e = this.dugumKap.querySelector(ss(ad));
+			const h = (m) => {
+				const k = this.konum[ad];
+				k.x = b.k.x + (m.clientX - b.x) / this.kamera.z; k.y = b.k.y + (m.clientY - b.y) / this.kamera.z;
+				e.style.left = k.x + "px"; e.style.top = k.y + "px";
+				this.cizgiler();
+			};
+			const bit = () => { removeEventListener("pointermove", h); removeEventListener("pointerup", bit); this.degisti(false); };
+			addEventListener("pointermove", h); addEventListener("pointerup", bit);
+		}
+
+		baglantiBaslat(ev, n, k) {
+			ev.preventDefault(); ev.stopPropagation();
+			const a = this.nokta(ev.target);
+			let gecici = null;
+			const tn = (m) => { const tv = this.tuval.getBoundingClientRect(), c = this.kamera; return { x: (m.clientX - tv.left - c.x) / c.z, y: (m.clientY - tv.top - c.y) / c.z }; };
+			const alt = (m) => { const u = document.elementFromPoint(m.clientX, m.clientY); return { u, d: u && u.closest(".dugum") }; };
+			const h = (m) => {
+				if (gecici) gecici.remove();
+				gecici = this.egri(a, tn(m), "gecici");
+				this.svg.append(gecici);
+				this.dugumKap.querySelectorAll(".hedef").forEach((x) => x.classList.remove("hedef"));
+				const { d } = alt(m);
+				if (d) d.classList.add("hedef");
+			};
+			const bit = (m) => {
+				removeEventListener("pointermove", h); removeEventListener("pointerup", bit);
+				if (gecici) gecici.remove();
+				this.dugumKap.querySelectorAll(".hedef").forEach((x) => x.classList.remove("hedef"));
+				const { u, d } = alt(m);
+				if (d && d.dataset.ad) this.hedefVer(n.ad, k, d.dataset.ad);
+				else if (u && this.tuval.contains(u) && !u.closest(".tuval-araclari") && Math.hypot(m.clientX - ev.clientX, m.clientY - ev.clientY) > 20) {
+					const y = tn(m);
+					this.yeniDugum({ x: y.x - GENISLIK / 2, y: y.y }, n.ad, k);
+				}
+			};
+			addEventListener("pointermove", h); addEventListener("pointerup", bit);
+		}
+
+		// --- Düzenleme --------------------------------------------------------------
+
+		anlikVe(fn) {
+			this.anlik();
+			fn();
+			this.ciz(); this.duzenCiz(); this.degisti();
+		}
+
+		hedefVer(ad, k, hedef) {
+			const n = this.graf.dugumler.find((x) => (x.ad || "") === (ad || ""));
+			if (!n || !n.portlar[k]) return;
+			this.anlikVe(() => C.hedefAyarla(this.belge, n, n.portlar[k], hedef, this.ayar()));
+		}
+
+		sonKarakter() {
+			const L = this.belge.satirlar;
+			for (let i = L.length - 1; i >= 0; i--) if (L[i].tur === "konusma") return L[i].ad;
+			return (this.o.karakterler()[0]) || "";
+		}
+
+		yeniDugum(yer, kaynakAd, kaynakPort) {
+			if (!this.belge) return;
+			this.anlik();
+			const karakter = this.sonKarakter();
+			const ad = C.dugumEkle(this.belge, this.ayar(), "dal_1", karakter || t("Kişi"));
+			if (!karakter) {
+				// Karakter yoksa anlatıcı satırıyla başla
+				const g = C.grafKur(this.belge), n = g.adlar.get(ad);
+				const s = this.belge.satirlar[n.bas + 1];
+				C.turDegistir(s, "anlatici", { metin: "" });
+			}
+			if (!yer) { const tv = this.tuval, c = this.kamera; yer = { x: (tv.clientWidth / 2 - c.x) / c.z - GENISLIK / 2, y: (tv.clientHeight / 3 - c.y) / c.z }; }
+			this.konum[ad] = yer;
+			if (kaynakAd !== undefined) {
+				const g = C.grafKur(this.belge);
+				const n = g.dugumler.find((x) => (x.ad || "") === (kaynakAd || ""));
+				if (n && n.portlar[kaynakPort]) C.hedefAyarla(this.belge, n, n.portlar[kaynakPort], ad, this.ayar());
+			}
+			this.secili = ad;
+			this.ciz(); this.duzenCiz(); this.degisti();
+			const g = this.duzen.querySelector("input.metin");
+			if (g) g.focus();
+			return ad;
+		}
+
+		dugumSil(ad) {
+			if (!confirm(`“${ad}” düğümü silinsin mi? Buraya gelen bağlantılar boşta kalır.`)) return;
+			const n = this.graf.adlar.get(ad);
+			this.anlikVe(() => { C.blokSil(this.belge, n.bas); delete this.konum[ad]; });
+		}
+
+		sec(ad) {
+			this.secili = ad;
+			this.dugumKap.querySelectorAll(".dugum.secili").forEach((x) => x.classList.remove("secili"));
+			const e = this.dugumKap.querySelector(ss(ad));
+			if (e) e.classList.add("secili");
+			this.duzenCiz();
+		}
+
+		/** Seçili düğümün satırlarını düzenleme alanı. */
+		duzenCiz() {
+			const kap = this.duzen;
+			kap.innerHTML = "";
+			if (!this.belge) return;
+			this.graf = C.grafKur(this.belge);
+			const n = this.graf.dugumler.find((x) => (x.ad || "") === (this.secili || ""));
+			if (!n) { kap.append(el("p", { class: "bos-mesaj" }, "Bir düğüme tıkla; cümlelerini burada yazarsın.")); return; }
+			const L = this.belge.satirlar;
+			const adGirdi = el("input", { class: "dugum-adi", value: n.ad || "", title: "Düğümün adı (bağlantılarda görünür). Harf, rakam ve _" });
+			adGirdi.addEventListener("change", () => this.yenidenAdlandir(n.ad, adGirdi.value));
+			kap.append(el("div", { class: "duzen-ust" }, el("span", { class: "etiket" }, "Düğüm"), adGirdi,
+				el("button", { class: "oynat", title: "Bu düğümden başlayarak konuşmayı dene", onclick: () => this.oynatBaslat(n.ad) }, "▶ Dene")));
+			const liste = el("div", { class: "satirlar" });
+			const karakterler = this.o.karakterler();
+			const dl = el("datalist", { id: "dl-karakterler" }, ...karakterler.map((k) => el("option", { value: k })));
+			const tumMetin = this.o.tumMetin ? this.o.tumMetin() : this.metin();
+			const dlD = el("datalist", { id: "dl-degiskenler" }, ...C.degiskenleriBul(tumMetin, this.ayar()).map((k) => el("option", { value: k })));
+			const dlE = el("datalist", { id: "dl-esyalar" }, ...C.esyalariBul(tumMetin).map((k) => el("option", { value: k })));
+			kap.append(dl, dlD, dlE);
+			for (let i = n.bas + (n.ad ? 1 : 0); i < n.son; i++) {
+				const s = L[i];
+				if (s.tur === "bos" || s.tur === "baslik") continue;
+				liste.append(this.satirDuzen(s, i, n));
+			}
+			kap.append(liste);
+			const yer = () => {
+				const g = C.grafKur(this.belge).dugumler.find((x) => (x.ad || "") === (this.secili || ""));
+				const p = g.portlar.find((x) => x.satir !== undefined);
+				return g.bitis !== "akis" && p ? p.satir : (() => { let k = g.son - 1; while (k > g.bas && L[k].tur === "bos") k--; return k + 1; })();
+			};
+			kap.append(el("div", { class: "duzen-ekle" },
+				el("button", { onclick: () => { this.anlikVe(() => C.satirEkle(this.belge, yer(), [C.yeniSatir(this.sonKarakter() ? "konusma" : "anlatici", { ad: this.sonKarakter(), ifade: "", metin: "" }, 0, this.ayar())])); const g = [...this.duzen.querySelectorAll("input.metin")].pop(); if (g) g.focus(); } }, "+ Cümle"),
+				el("button", { disabled: !["git", "akis", "secenek"].includes(n.bitis), onclick: () => this.anlikVe(() => C.secenekEkle(this.belge, n, this.ayar())) }, "+ Seçenek"),
+				el("button", { disabled: !["git", "akis", "kosul"].includes(n.bitis), onclick: () => this.anlikVe(() => C.kosulEkle(this.belge, n, this.ayar(), this.ayar().degisken_oneki + ".olay")) }, "+ Koşul"),
+				el("button", { title: "Oyun bir şeyi hatırlasın (hikâye değişkeni)", onclick: () => { this.anlikVe(() => C.satirEkle(this.belge, yer(), [C.yeniSatir("degisken", { ad: "", deger: "true" }, 0, this.ayar())])); const g = [...this.duzen.querySelectorAll(".t-degisken input.degisken-adi")].pop(); if (g) g.focus(); } }, "+ Değişken"),
+				el("button", { title: this.ayar().komutlar.length ? "Yürü, bak, bekle, müzik…" : "Komut yok: Ayarlar > Ayar dosyasından al ile oyununun komutlarını ekle", disabled: !this.ayar().komutlar.length, onclick: () => { const ilk = this.ayar().komutlar[0]; if (ilk) this.anlikVe(() => C.satirEkle(this.belge, yer(), [C.yeniSatir("komut", { ad: ilk.ad, argumanlar: this.varsayilanArgumanlar(ilk) }, 0, this.ayar())])); } }, "+ Komut"),
+				el("button", { title: "Oyunda görünmeyen bir not satırı", onclick: () => this.anlikVe(() => C.satirEkle(this.belge, yer(), [C.yeniSatir("yorum", { metin: "not" }, 0, this.ayar())])) }, "+ Not")));
+			this.oynatKap = el("div", { class: "oynat-alani" });
+			kap.append(this.oynatKap);
+			if (this.oynat) this.oynatCiz();
+			else this.onizle(this.onizlenen);
+			kap.append(this.uyarilarCiz());
+		}
+
+		satirDuzen(s, i, n) {
+			const sat = el("div", { class: "satir-duzen t-" + s.tur, "data-i": i, style: s.girinti ? `margin-left:${s.girinti * 14}px` : "" });
+			const guncelle = (alan, yeniden) => {
+				if (!this._yazarken) { this.anlik(); this._yazarken = true; }
+				C.satirGuncelle(s, alan);
+				clearTimeout(this._zaman);
+				this._zaman = setTimeout(() => { this._yazarken = false; this.ciz(); if (yeniden) this.duzenCiz(); }, 400);
+				this.degisti();
+			};
+			const metinKutusu = (deger, ph, fn) => { const g = el("input", { class: "metin", value: deger, placeholder: ph, spellcheck: "true" }); g.addEventListener("input", () => fn(g.value)); return g; };
+			if (s.tur === "konusma" || s.tur === "anlatici") {
+				const kim = el("input", { class: "kim", list: "dl-karakterler", value: s.tur === "konusma" ? s.ad : "", placeholder: "anlatıcı", title: "Konuşan (boş bırakırsan anlatıcı)" });
+				kim.addEventListener("change", () => {
+					this.anlik();
+					const v = kim.value.trim().replace(/:/g, "");
+					if (!v) C.turDegistir(s, "anlatici", { metin: s.metin });
+					else if (s.tur === "anlatici") C.turDegistir(s, "konusma", { ad: v, ifade: "", metin: s.metin });
+					else C.satirGuncelle(s, { ad: v });
+					this.ciz(); this.duzenCiz(); this.degisti();
+				});
+				const ifadeler = this.ayar().ifadeler || [];
+				const ifd = this.secim([["", "ifade"], ...ifadeler.map((x) => [x, x])], s.tur === "konusma" ? s.ifade : "");
+				ifd.className = "ifade";
+				ifd.title = "Yüz ifadesi (portre)";
+				ifd.disabled = s.tur !== "konusma";
+				ifd.addEventListener("change", () => { this.anlik(); C.satirGuncelle(s, { ifade: ifd.value }); this.ciz(); this.degisti(); this.onizle(i); });
+				const m = metinKutusu(s.metin, s.tur === "konusma" ? "Ne diyor?" : "Anlatıcı ne diyor?", (v) => { guncelle({ metin: v }); this.onizle(i); });
+				m.addEventListener("focus", () => this.onizle(i));
+				sat.append(kim, ifd, m);
+			} else if (s.tur === "secenek") {
+				const atla = C.satirIciAtlamalar(s.metin)[0];
+				const yazi = s.metin.replace(/\s*=><? [^\[\]]*?\s*(?=$|\[)/, "");
+				sat.append(el("span", { class: "rozet-secenek" }, "Seçenek"), metinKutusu(yazi, "Oyuncunun seçeceği cevap", (v) => guncelle({ metin: v + (atla ? " => " + atla : "") })),
+					el("span", { class: "hedef-yazi" }, atla ? "→ " + atla : ""));
+			} else if (s.tur === "kosul") {
+				if (s.kosulTur === "else") sat.append(el("span", { class: "rozet-kosul" }, "Değilse"));
+				else sat.append(el("span", { class: "rozet-kosul" }, s.kosulTur === "if" ? "Eğer" : "Değilse eğer"), metinKutusu(s.kosul, "ör. hikaye.anahtar_bulundu", (v) => guncelle({ kosul: v })));
+			} else if (s.tur === "degisken") {
+				const onek = s.onek || this.ayar().degisken_oneki;
+				const ad = el("input", { class: "degisken-adi", list: "dl-degiskenler", value: s.ad, placeholder: "degisken_adi", title: "Hikâye değişkeninin adı" });
+				ad.addEventListener("input", () => guncelle({ ad: ad.value }));
+				ad.addEventListener("change", () => { const temiz = C.dosyaAdi(ad.value).replace(/[^A-Za-z0-9_]/g, "_"); if (temiz !== ad.value) { ad.value = temiz; guncelle({ ad: temiz }); } });
+				const bilinen = s.deger === "true" || s.deger === "false";
+				const sel = this.secim([["true", "doğru"], ["false", "yanlış"], ["__baska", "başka…"]], bilinen ? s.deger : "__baska");
+				const baska = el("input", { class: "kisa", value: bilinen ? "" : s.deger, placeholder: "ör. 3" });
+				baska.hidden = bilinen;
+				baska.addEventListener("input", () => guncelle({ deger: baska.value || "0" }));
+				sel.addEventListener("change", () => {
+					if (sel.value === "__baska") { baska.hidden = false; baska.focus(); guncelle({ deger: baska.value || "0" }); }
+					else { baska.hidden = true; guncelle({ deger: sel.value }); }
+				});
+				sat.append(el("span", { class: "rozet-degisken", title: "Oyun bunu hatırlar" }, "Değişken"), el("span", { class: "onek" }, onek + "."), ad, el("span", { class: "onek" }, "="), sel, baska);
+			} else if (s.tur === "komut") {
+				this.komutAlanlari(sat, s, guncelle);
+			} else if (s.tur === "git") {
+				const sel = el("select", { title: "Bundan sonra nereye?" }, el("option", { value: "END" }, "Konuşma biter"), ...C.basliklar(this.belge).map((b) => el("option", { value: b }, "→ " + b)));
+				sel.value = s.hedef;
+				sel.addEventListener("change", () => { this.anlik(); C.satirGuncelle(s, { hedef: sel.value }); this.ciz(); this.degisti(); });
+				sat.append(el("span", { class: "rozet-git" }, "Sonra"), sel);
+			} else {
+				sat.append(metinKutusu(s.tur === "ham" ? s.ham.trim() : C.satirMetni(s).trim(), "", (v) => {
+					const yeni = C.satirCozumle("\t".repeat(s.girinti) + v, this.ayar());
+					yeni.sonu = s.sonu;
+					this.belge.satirlar[i] = yeni;
+					this.degisti();
+					clearTimeout(this._zaman); this._zaman = setTimeout(() => this.ciz(), 400);
+				}));
+			}
+			if (s.tur === "konusma" || s.tur === "anlatici" || s.tur === "yorum" || s.tur === "ham" || s.tur === "degisken" || s.tur === "komut") {
+				sat.append(el("span", { class: "satir-dugme" },
+					el("button", { class: "mini", title: "Yukarı", onclick: () => this.anlikVe(() => C.blokTasi(this.belge, i, -1)) }, "↑"),
+					el("button", { class: "mini", title: "Aşağı", onclick: () => this.anlikVe(() => C.blokTasi(this.belge, i, +1)) }, "↓"),
+					el("button", { class: "mini", title: "Sil", onclick: () => this.anlikVe(() => C.blokSil(this.belge, i)) }, "×")));
+			}
+			return sat;
+		}
+
+		secim(degerler, secili) {
+			const s = el("select");
+			const ekle = (hedef, liste) => { for (const [d, e] of liste) hedef.append(el("option", { value: d }, e)); };
+			if (Array.isArray(degerler)) ekle(s, degerler);
+			else for (const [grup, liste] of Object.entries(degerler)) { const og = el("optgroup", { label: grup }); ekle(og, liste); s.append(og); }
+			if (secili && ![...s.options].some((o) => o.value === secili)) s.append(el("option", { value: secili }, secili));
+			s.value = secili || "";
+			return s;
+		}
+
+		karakterIdleri() {
+			return [...new Set(this.o.karakterler().map(C.dosyaAdi))];
+		}
+
+		varsayilanArgumanlar(t) {
+			return t.parametreler.map((p) => {
+				let v = p.varsayilan;
+				if (v === undefined) {
+					if (p.tur === "karakter") v = this.karakterIdleri()[0] || "";
+					else if (p.tur === "yon" || p.tur === "yon_veya_karakter") v = (this.ayar().yonler || [])[0] || "";
+					else if (p.tur === "sayi") v = "1";
+					else v = "";
+				}
+				return C.degerYaz(v, p.tur);
+			});
+		}
+
+		/** Komut satırı: komut seçimi ve her parametre için uygun kutu. */
+		komutAlanlari(sat, s, guncelle) {
+			const komutlar = this.ayar().komutlar || [];
+			const tanim = komutlar.find((x) => x.ad === s.ad);
+			const sec = this.secim(komutlar.map((x) => [x.ad, x.etiket || x.ad]), s.ad);
+			sec.className = "komut-sec";
+			sec.title = tanim ? tanim.aciklama || "" : "Bu komut ayarlarda tanımlı değil";
+			sec.addEventListener("change", () => {
+				const yeniTanim = komutlar.find((x) => x.ad === sec.value);
+				this.anlik(); C.satirGuncelle(s, { ad: yeniTanim.ad, argumanlar: this.varsayilanArgumanlar(yeniTanim) });
+				this.ciz(); this.duzenCiz(); this.degisti();
+			});
+			sat.append(el("span", { class: "rozet-komut" }, "Komut"), sec);
+			if (tanim && tanim.parametreler.length === s.argumanlar.length) {
+				const arglar = s.argumanlar.slice();
+				tanim.parametreler.forEach((p, j) => {
+					const deger = C.degerOku(arglar[j] || "");
+					const degis = (v) => { arglar[j] = C.degerYaz(v, p.tur); guncelle({ argumanlar: arglar.slice() }); };
+					let g;
+					if (["karakter", "yon", "yon_veya_karakter", "secim"].includes(p.tur)) {
+						const kar = this.karakterIdleri().map((x) => [x, x]);
+						const yon = (this.ayar().yonler || []).map((x) => [x, x]);
+						const secenekler = p.tur === "karakter" ? kar : p.tur === "yon" ? yon : p.tur === "secim" ? (p.secenekler || []).map((x) => [x, x]) : { "Yöne": yon, "Karaktere": kar };
+						g = this.secim(secenekler, deger);
+						g.addEventListener("change", () => degis(g.value));
+					} else {
+						g = el("input", { class: p.tur === "sayi" ? "kisa" : "orta", value: deger, placeholder: p.ad, list: p.ad === "id" ? "dl-esyalar" : null });
+						g.addEventListener("input", () => degis(g.value));
+					}
+					g.title = p.ad;
+					sat.append(g);
+				});
+			} else {
+				const g = el("input", { class: "metin", value: s.argumanlar.join(", "), title: "Bilgiler virgülle ayrılır" });
+				g.addEventListener("input", () => { const a = C.argumanAyir(g.value); if (a) guncelle({ argumanlar: a }); });
+				sat.append(el("span", { class: "onek" }, "("), g, el("span", { class: "onek" }, ")"));
+			}
+		}
+
+		// --- Oyun kutusu önizlemesi ------------------------------------------------------
+
+		/** Seçili satırı oyundaki kutu gibi gösterir (Dene çalışmıyorken). */
+		onizle(i) {
+			this.onizlenen = i;
+			if (!this.oynatKap || this.oynat) return;
+			const s = i !== undefined && this.belge && this.belge.satirlar[i];
+			this.oynatKap.innerHTML = "";
+			if (!s || (s.tur !== "konusma" && s.tur !== "anlatici")) return;
+			this.oynatKap.append(el("div", { class: "oynat-ust" }, el("span", null, "Önizleme")), this.sahne({ konusan: s.tur === "konusma" ? s.ad : "", ifade: s.ifade, metin: s.metin }));
+		}
+
+		/** 640×360 oyun sahnesi: koyu kutu, isim etiketi, 96×96 portre, seçenekler. */
+		sahne(g) {
+			const kap = el("div", { class: "sahne-kap" });
+			const sahne = el("div", { class: "sahne" });
+			kap.append(sahne);
+			if (g.not) sahne.append(el("div", { class: "oyun-not" }, g.not));
+			let portreVar = false;
+			if (g.metin !== undefined) {
+				if (g.konusan) {
+					portreVar = true;
+					sahne.append(el("div", { class: "oyun-isim" }, g.konusan));
+					const p = el("div", { class: "oyun-portre" });
+					const ifade = g.ifade || "normal";
+					const yerTutucu = () => {
+						p.innerHTML = "";
+						let h = 0; for (const c of g.konusan) h = (h * 31 + c.charCodeAt(0)) % 360;
+						p.style.background = `hsl(${h}, 32%, 46%)`;
+						p.append(el("div", { class: "yer-tutucu", title: `Portre yok: ${C.dosyaAdi(g.konusan)}_${ifade}.png` }, el("b", null, g.konusan.slice(0, 1).toLocaleUpperCase("tr")), ifade));
+					};
+					yerTutucu();
+					if (this.o.portre) this.o.portre(g.konusan, g.ifade).then((url) => { if (url) { p.innerHTML = ""; p.style.background = ""; p.append(el("img", { src: url, alt: "" })); } }).catch(() => {});
+					sahne.append(p);
+				}
+				const kutu = el("div", { class: "oyun-kutu", onclick: g.tikla }, temizle(g.metin));
+				if (g.devam) kutu.append(el("span", { class: "devam" }, "▼"));
+				sahne.append(kutu);
+			}
+			if (g.secenekler && g.secenekler.length) {
+				const sk = el("div", { class: "oyun-secenekler" + (portreVar ? "" : " portresiz") });
+				g.secenekler.forEach((x, n) => sk.append(el("div", { class: n === 0 ? "secili" : "", onclick: x.tikla, title: "Seç" }, x.yazi || "…")));
+				sahne.append(sk);
+			}
+			new ResizeObserver(() => { sahne.style.transform = `scale(${kap.clientWidth / 640})`; }).observe(kap);
+			return kap;
+		}
+
+		// --- Uyarılar ------------------------------------------------------------------
+
+		uyarilarCiz() {
+			const uyarilar = C.incele(this.belge, this.ayar());
+			const kap = el("details", { class: "uyarilar", open: this._uyariAcik ? true : null });
+			kap.addEventListener("toggle", () => (this._uyariAcik = kap.open));
+			const hata = uyarilar.filter((u) => u.seviye === "hata").length;
+			kap.append(el("summary", null, uyarilar.length ? `Uyarılar (${uyarilar.length}${hata ? ", " + hata + " hata" : ""})` : "Uyarı yok ✓"));
+			const ikon = { hata: "⛔", uyari: "⚠️", bilgi: "ℹ️" };
+			for (const u of uyarilar) {
+				const n = this.graf.dugumler.find((x) => u.satir >= x.bas && u.satir < x.son);
+				const d = el("div", { class: "uyari " + u.seviye, title: "Satıra git", onclick: () => this.satiraGit(u.satir) },
+					el("span", null, ikon[u.seviye] + " "), el("b", null, n && n.ad ? n.ad + ": " : ""), u.mesaj);
+				if (u.duzelt === "anlatici") d.append(el("button", { class: "mini", onclick: (e) => { e.stopPropagation(); this.anlaticiyaCevir(u.satir); } }, "Anlatıcı yap"));
+				kap.append(d);
+			}
+			return kap;
+		}
+
+		uyariSayilari() {
+			const m = new Map();
+			for (const u of C.incele(this.belge, this.ayar())) {
+				if (u.seviye === "bilgi") continue;
+				const n = this.graf.dugumler.find((x) => u.satir >= x.bas && u.satir < x.son);
+				if (n) m.set(n.ad || "", (m.get(n.ad || "") || 0) + 1);
+			}
+			return m;
+		}
+
+		satiraGit(i) {
+			const n = this.graf.dugumler.find((x) => i >= x.bas && i < x.son);
+			if (!n) return;
+			this.sec(n.ad || "");
+			const sat = this.duzen.querySelector(`.satir-duzen[data-i="${i}"]`);
+			if (sat) { sat.scrollIntoView({ block: "nearest" }); sat.classList.add("vurgu"); const g = sat.querySelector("input, select"); if (g) g.focus(); }
+		}
+
+		anlaticiyaCevir(i) {
+			const s = this.belge.satirlar[i];
+			this.anlikVe(() => C.turDegistir(s, "anlatici", { metin: s.ad + ": " + (s.ifade ? `[#${s.ifade}] ` : "") + s.metin }));
+		}
+
+		yenidenAdlandir(eski, yeni) {
+			yeni = C.dosyaAdi(yeni).replace(/[^A-Za-z0-9_]/g, "_").replace(/^(\d)/, "_$1");
+			if (!yeni || yeni === eski) return this.duzenCiz();
+			if (C.basliklar(this.belge).includes(yeni)) { this.o.bildir(`“${yeni}” adında bir düğüm zaten var.`); return this.duzenCiz(); }
+			this.anlikVe(() => {
+				const L = this.belge.satirlar;
+				for (const s of L) {
+					if (s.tur === "baslik" && s.ad === eski) C.satirGuncelle(s, { ad: yeni });
+					if (s.tur === "git" && s.hedef === eski) C.satirGuncelle(s, { hedef: yeni });
+					if (s.tur === "secenek" && C.satirIciAtlamalar(s.metin).includes(eski)) C.satirGuncelle(s, { metin: s.metin.replace(new RegExp("(=><? )" + eski + "(?=\\s*($|\\[))"), "$1" + yeni) });
+				}
+				if (this.konum[eski]) { this.konum[yeni] = this.konum[eski]; delete this.konum[eski]; }
+				this.secili = yeni;
+			});
+		}
+
+		// --- Dene: konuşmayı sohbet gibi oyna -----------------------------------------
+
+		oynatBaslat(ad) {
+			this.oynat = { gecmis: [], simdiki: ad, adim: 0, kip: this._kip || "oyun" };
+			this.oynatCiz();
+		}
+
+		oynatCiz() {
+			if (this.oynat && this.oynat.kip === "oyun") return this.oyunCiz();
+			return this.sohbetCiz();
+		}
+
+		kipDugmeleri() {
+			const o = this.oynat;
+			const kip = (k, yazi) => el("button", { class: "mini" + (o.kip === k ? " secili" : ""), onclick: () => { o.kip = this._kip = k; this.oynatCiz(); } }, yazi);
+			return el("span", { class: "kipler" }, kip("oyun", "Oyun"), kip("sohbet", "Sohbet"),
+				el("button", { class: "mini", onclick: () => { this.oynat = null; this.oynatKap.innerHTML = ""; this.onizle(this.onizlenen); } }, "Kapat"));
+		}
+
+		portYazisi(p) {
+			return p.tur === "secenek" ? temizle(p.etiket) : p.tur === "kosul" ? (p.kosulTur === "else" ? t("Değilse") : t("Eğer {kosul}", { kosul: window.DalAgaci.kosulYazisi(p.etiket, this.ayar().degisken_oneki) })) : p.tur === "degilse_yok" ? t("Değilse") : t("Devam");
+		}
+
+		/** Oyun kutusu: satır satır ilerler, düğüm bitince çıkışlar seçenek olarak çıkar. */
+		oyunCiz() {
+			const kap = this.oynatKap;
+			if (!kap) return;
+			kap.innerHTML = "";
+			const g = C.grafKur(this.belge);
+			const o = this.oynat;
+			const n = o.simdiki && g.adlar.get(o.simdiki);
+			let gorunum;
+			if (!o.simdiki) gorunum = { not: "Konuşma bitti" };
+			else if (!n) gorunum = { not: `“${o.simdiki}” bulunamadı` };
+			else {
+				const satirlar = [];
+				for (let i = n.bas; i < n.son; i++) {
+					const s = this.belge.satirlar[i];
+					if (s.tur === "konusma" || s.tur === "anlatici") satirlar.push({ s, i });
+					else if (s.tur === "komut") satirlar.push({ s, i, komut: true });
+				}
+				const konusmalar = satirlar.filter((x) => !x.komut);
+				const notlar = satirlar.filter((x, k) => x.komut && k <= satirlar.indexOf(konusmalar[o.adim] || satirlar[satirlar.length - 1]))
+					.map((x) => `🎬 ${x.s.ad}(${x.s.argumanlar.map(C.degerOku).join(", ")})`);
+				const not = notlar.length ? notlar.slice(-2).join("   ") : undefined;
+				if (o.adim < konusmalar.length) {
+					const { s, i } = konusmalar[o.adim];
+					this.onizlenen = i;
+					const sonCumle = o.adim === konusmalar.length - 1;
+					const secimler = sonCumle && n.portlar.length > 1 || (sonCumle && n.portlar[0] && (n.portlar[0].tur === "secenek" || n.portlar[0].tur === "kosul"));
+					gorunum = { konusan: s.tur === "konusma" ? s.ad : "", ifade: s.ifade, metin: s.metin, not, devam: !secimler,
+						tikla: secimler ? null : () => { o.adim++; this.oyunCiz(); } };
+					if (secimler) gorunum.secenekler = this.cikisSecimleri(n);
+				} else {
+					gorunum = { not, secenekler: this.cikisSecimleri(n) };
+					if (!n.portlar.length) gorunum.not = "Konuşma bitti";
+				}
+			}
+			kap.append(el("div", { class: "oynat-ust" }, el("span", null, "Dene"), this.kipDugmeleri()), this.sahne(gorunum));
+		}
+
+		cikisSecimleri(n) {
+			const o = this.oynat;
+			// Tek "Sonra" çıkışı: seçenek göstermeden devam et
+			return n.portlar.map((p) => ({
+				yazi: p.hedef === "END" || p.hedef === "END!" ? t("{yazi} (biter)", { yazi: this.portYazisi(p) }) : this.portYazisi(p),
+				tikla: () => { o.gecmis.push({ ad: o.simdiki, secim: this.portYazisi(p) }); o.simdiki = p.hedef === "END" || p.hedef === "END!" ? null : p.hedef; o.adim = 0; this.oynatCiz(); },
+			}));
+		}
+
+		sohbetCiz() {
+			const kap = this.oynatKap;
+			if (!kap) return;
+			kap.innerHTML = "";
+			const g = C.grafKur(this.belge);
+			const o = this.oynat;
+			const kutu = el("div", { class: "sohbet" });
+			const dugumuYaz = (ad) => {
+				const n = g.adlar.get(ad);
+				if (!n) { kutu.append(el("div", { class: "sohbet-son" }, `“${ad}” bulunamadı`)); return null; }
+				for (let i = n.bas; i < n.son; i++) {
+					const s = this.belge.satirlar[i];
+					if (s.tur === "konusma") kutu.append(el("div", { class: "balon" }, el("b", null, s.ad), temizle(s.metin)));
+					else if (s.tur === "anlatici") kutu.append(el("div", { class: "balon anlatici" }, temizle(s.metin)));
+				}
+				return n;
+			};
+			for (const adim of o.gecmis) { dugumuYaz(adim.ad); kutu.append(el("div", { class: "secim-yapildi" }, adim.secim)); }
+			const n = o.simdiki ? dugumuYaz(o.simdiki) : null;
+			const secimler = el("div", { class: "secimler" });
+			if (n) {
+				for (const p of n.portlar) {
+					const yazi = this.portYazisi(p);
+					if (p.hedef === "END" || p.hedef === "END!") secimler.append(el("button", { onclick: () => { o.gecmis.push({ ad: o.simdiki, secim: yazi }); o.simdiki = null; o.adim = 0; this.oynatCiz(); } }, t("{yazi} (biter)", { yazi })));
+					else secimler.append(el("button", { onclick: () => { o.gecmis.push({ ad: o.simdiki, secim: yazi }); o.simdiki = p.hedef; o.adim = 0; this.oynatCiz(); } }, yazi));
+				}
+			}
+			if (!o.simdiki) kutu.append(el("div", { class: "sohbet-son" }, "Konuşma bitti"));
+			kap.append(el("div", { class: "oynat-ust" }, el("span", null, "Dene"), this.kipDugmeleri()), kutu, secimler);
+			kutu.scrollTop = kutu.scrollHeight;
+		}
+	}
+
+	window.DalPaneli = DalPaneli;
+})();

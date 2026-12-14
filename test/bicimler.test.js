@@ -1,0 +1,44 @@
+// Biçim modülleri ve markasızlık testleri.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const C = require("../ortak/cekirdek.js");
+const KIMLIK = require("../ortak/kimlik.js");
+
+test(".dialogue biçimi kayıtlı ve uzantıdan bulunuyor", () => {
+	assert.equal(C.bicimBul("diyaloglar/kule.dialogue").kimlik, "dialogue");
+	assert.equal(C.bicimBul("resim.png"), null);
+	assert.equal(C.varsayilanBicim().kimlik, "dialogue");
+});
+
+test("başka bir biçim eklenebiliyor ve çekirdek onu kullanıyor", () => {
+	// Oyuncak bir biçim: "@Karakter metin" konuşma, "> başlık" başlık
+	C.bicimKaydet({
+		kimlik: "oyuncak", ad: "Oyuncak", uzantilar: [".oyuncak"], girintiKarakteri: "\t", bitisHedefleri: ["SON"],
+		satirCozumle: (g) => g === "" ? { tur: "bos" } : g.startsWith(">") ? { tur: "baslik", ad: g.slice(1).trim() }
+			: g.startsWith("@") ? { tur: "konusma", ad: g.slice(1).split(" ")[0], ifade: "", metin: g.split(" ").slice(1).join(" ") } : { tur: "ham" },
+		satirUret: (s, t) => s.tur === "baslik" ? "> " + s.ad : s.tur === "konusma" ? t + "@" + s.ad + " " + s.metin : s.tur === "bos" ? "" : s.ham,
+		yeniDosya: (ad) => "> " + ad + "\n",
+	});
+	const bicim = C.bicimBul("x.oyuncak");
+	const metin = "> giris\n@Ada Merhaba\nbilinmeyen satır\n";
+	const b = C.belgeOku(metin, null, bicim);
+	assert.deepEqual(b.satirlar.map((s) => s.tur), ["baslik", "konusma", "ham"]);
+	assert.equal(C.belgeYaz(b), metin);
+	C.satirGuncelle(b.satirlar[1], { metin: "Selam" });
+	assert.equal(C.belgeYaz(b), "> giris\n@Ada Selam\nbilinmeyen satır\n");
+	// Biçime özgü kural çekirdeğe sızmıyor: .dialogue'un ":" uyarısı burada yok
+	assert.ok(!C.incele(b).some((u) => u.duzelt === "anlatici"));
+});
+
+test("arayüz ve çekirdekte motor/eklenti markası geçmiyor, ad tek yerde", () => {
+	// Biçim modülleri (ortak/bicimler/) desteklenen biçimin adını taşıyabilir; geri kalan her şey markasız.
+	const dosyalar = ["arayuz/index.html", "arayuz/uygulama.js", "arayuz/panel.js", "arayuz/stil.css", "arayuz/tema.js",
+		"ana/ana.js", "ana/depo.js", "ana/disa-aktar.js", "ana/onyukle.js", "ortak/cekirdek.js", "ortak/dal-agaci.js"];
+	for (const d of dosyalar) {
+		const m = fs.readFileSync(path.join(__dirname, "..", d), "utf8");
+		assert.ok(!/godot|dialogue manager/i.test(m), d + " içinde marka adı var");
+		assert.ok(!m.includes(KIMLIK.ad), d + " içinde uygulama adı sabit yazılmış (kod/kimlik.js'ten gelmeli)");
+	}
+});

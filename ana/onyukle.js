@@ -1,0 +1,25 @@
+// Arayüzün kullanabileceği tek kapı: window.masa
+const { contextBridge, ipcRenderer } = require("electron");
+
+const cagir = async (kanal, ...a) => {
+	const r = await ipcRenderer.invoke(kanal, ...a);
+	if (!r.ok) throw new Error(r.hata);
+	return r.deger;
+};
+
+const kanallar = [
+	"kurulum-durumu", "kurulumu-bitir", "klasor-sec", "klasoru-ac", "depo-durumu",
+	"listele", "oku", "yaz", "sil", "yeniden-adlandir", "eski-surumler", "eski-surumu-oku", "yeni-ad", "kapat",
+	"word-kaydet", "pdf-kaydet", "dosyayi-goster", "word-ac",
+	"farkli-kaydet", "dis-yaz", "hikaye-ac", "baslangic-dosyasi", "portre-oku", "ayar-dosyasi-ac", "dil-ayarla",
+	"baglanti-dosyasi-sec", "baglanti-dosyasi-ac", "baglanti-oku", "baglanti-yaz", "baglanti-izle",
+];
+
+const masa = {};
+for (const k of kanallar) masa[k.replace(/-(.)/g, (_, h) => h.toUpperCase())] = (...a) => cagir(k, ...a);
+masa.dil = ipcRenderer.sendSync("dil");
+masa.baglantiDegisince = (fn) => ipcRenderer.on("baglanti-degisti", (_e, d, m) => fn(d, m));
+masa.dosyaAcIstendi = (fn) => ipcRenderer.on("dosya-ac", (_e, d) => fn(d));
+masa.kapanmadanOnce = (fn) => ipcRenderer.on("kapanmadan-once", () => fn());
+
+contextBridge.exposeInMainWorld("masa", masa);

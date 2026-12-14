@@ -1,0 +1,316 @@
+// Electron ana süreci (uygulamanın adı ortak/kimlik.js'te).
+// Pencere, dosyalar, yedekler, Word/PDF çıktısı, Word'den aktarım ve .dialogue dosya bağlantısı burada.
+// İnternete hiçbir şey göndermez.
+
+const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu } = require("electron");
+const path = require("node:path");
+const fs = require("node:fs");
+const { Depo, dosyaAdiTemizle, belgeMetni, belgeOku, guvenliYaz } = require("./depo.js");
+const { docxYap } = require("./disa-aktar.js");
+const KIMLIK = require("../ortak/kimlik.js");
+const Dil = require("../ortak/dil.js");
+require("../ortak/diller/en.js");
+const t = Dil.t;
+const CEKIRDEK = require("../ortak/cekirdek.js");
+// Dosya pencerelerindeki süzgeçler kayıtlı diyalog biçimlerinden gelir (ortak/bicimler/)
+const BICIM_SUZGECLERI = CEKIRDEK.bicimler().map((b) => ({ name: b.ad, extensions: b.uzantilar.map((u) => u.slice(1)) }));
+
+app.setName(KIMLIK.ad);
+
+// Testler kendi geçici klasörünü kullanabilsin
+if (process.env.WORDBOUGH_VERI) app.setPath("userData", process.env.WORDBOUGH_VERI);
+
+const AYAR_DOSYASI = () => path.join(app.getPath("userData"), "ayar.json");
+const YEDEK_AYAR_ADI = KIMLIK.kimlik + "-ayar.json";
+
+function varsayilanYedekler() {
+	if (process.env.WORDBOUGH_YEDEKLER) return process.env.WORDBOUGH_YEDEKLER.split(path.delimiter);
+	return [
+		path.join(app.getPath("documents"), t("{ad} Yedekleri", { ad: KIMLIK.ad })),
+		path.join(app.getPath("desktop"), t("{ad} Yedek", { ad: KIMLIK.ad })),
+	];
+}
+
+function ayarOku() {
+	try { return JSON.parse(fs.readFileSync(AYAR_DOSYASI(), "utf8")); } catch (_) { return null; }
+}
+
+function ayarYaz(a) {
+	fs.mkdirSync(path.dirname(AYAR_DOSYASI()), { recursive: true });
+	fs.writeFileSync(AYAR_DOSYASI(), JSON.stringify(a, null, "\t"), "utf8");
+	// Ayarın bir kopyası yedeklerde de dursun: uygulama silinip yeniden kurulursa yedekler bulunur
+	for (const y of a.yedekler || []) {
+		try { fs.mkdirSync(y, { recursive: true }); fs.writeFileSync(path.join(y, YEDEK_AYAR_ADI), JSON.stringify(a, null, "\t"), "utf8"); } catch (_) { /* yazılamayan yedek */ }
+	}
+}
+
+let ayar = null;
+let depo = null;
+let pencere = null;
+
+function depoKur() {
+	const ana = path.join(app.getPath("userData"), "Belgeler");
+	depo = new Depo(ana, ayar ? ayar.yedekler : varsayilanYedekler());
+}
+
+/** İlk açılışta: önceki bir kurulumdan kalan yedek var mı? */
+function eskiYedekleriBul() {
+	const bulunan = [];
+	for (const y of varsayilanYedekler()) {
+		try {
+			const a = JSON.parse(fs.readFileSync(path.join(y, YEDEK_AYAR_ADI), "utf8"));
+			if (a && Array.isArray(a.yedekler)) bulunan.push(...a.yedekler);
+		} catch (_) { /* yok */ }
+		try { if (fs.readdirSync(y).some((x) => x.endsWith(KIMLIK.belgeUzantisi))) bulunan.push(y); } catch (_) { /* yok */ }
+	}
+	return [...new Set(bulunan)];
+}
+
+function pencereAc() {
+	pencere = new BrowserWindow({
+		width: 1440, height: 900, minWidth: 900, minHeight: 600,
+		title: KIMLIK.ad,
+		icon: path.join(__dirname, "simge.png"),
+		backgroundColor: "#dde2ea",
+		autoHideMenuBar: true,
+		webPreferences: { preload: path.join(__dirname, "onyukle.js"), contextIsolation: true, nodeIntegration: false, spellcheck: true },
+	});
+	pencere.loadFile(path.join(__dirname, "..", "arayuz", "index.html"));
+	// Bağlantılar uygulamanın içinde değil, tarayıcıda açılsın
+	pencere.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
+	pencere.webContents.on("will-navigate", (e) => e.preventDefault());
+	pencere.on("close", (e) => {
+		if (pencere.kapatilabilir) return;
+		e.preventDefault();
+		pencere.webContents.send("kapanmadan-once");
+	});
+}
+
+// Tek pencere: belge dosyasına çift tıklanınca açık uygulamada açılsın
+const uzantiliMi = (x) => typeof x === "string" && x.toLowerCase().endsWith(KIMLIK.belgeUzantisi);
+let acilacakDosya = process.argv.find(uzantiliMi) || null;
+if (!process.env.WORDBOUGH_VERI && !app.requestSingleInstanceLock()) app.quit();
+app.on("second-instance", (_e, argv) => {
+	const d = argv.find(uzantiliMi);
+	if (pencere) { if (pencere.isMinimized()) pencere.restore(); pencere.focus(); if (d) pencere.webContents.send("dosya-ac", d); }
+});
+
+app.whenReady().then(() => {
+	Menu.setApplicationMenu(null);
+	// Bilgisayardaki yazı tiplerini listeleyebilmek için izin (yalnız kendi sayfamıza)
+	session.defaultSession.setPermissionRequestHandler((wc, izin, cb) => cb(izin === "local-fonts"));
+	session.defaultSession.setPermissionCheckHandler((wc, izin) => izin === "local-fonts");
+	// Yazım denetimi Türkçe
+	try { session.defaultSession.setSpellCheckerLanguages(["tr"]); } catch (_) { /* dil yoksa önemli değil */ }
+	ayar = ayarOku();
+	Dil.ayarla(dilKodu());
+	depoKur();
+	pencereAc();
+});
+
+app.on("window-all-closed", () => app.quit());
+
+// Otomatik testlerde dosya pencereleri açılmasın: WORDBOUGH_TEST_KLASORU verilirse yollar oradan
+function testYolu(ad) {
+	return process.env.WORDBOUGH_TEST_KLASORU ? path.join(process.env.WORDBOUGH_TEST_KLASORU, ad) : null;
+}
+async function kaydetPenceresi(secenek, ad) {
+	const testDosyasi = testYolu(ad);
+	if (testDosyasi) return { canceled: false, filePath: testDosyasi };
+	return dialog.showSaveDialog(pencere, secenek);
+}
+async function acPenceresi(secenek, ad) {
+	const testDosyasi = testYolu(ad);
+	if (testDosyasi) return { canceled: false, filePaths: [testDosyasi] };
+	return dialog.showOpenDialog(pencere, secenek);
+}
+
+// --- Dil ------------------------------------------------------------------------------
+// Seçilen dil ayar.json'da durur; seçilmemişse bilgisayarın dili (Türkçe değilse İngilizce).
+function dilKodu() {
+	return (ayar && ayar.dil) || process.env.WORDBOUGH_DIL || Dil.oner(app.getPreferredSystemLanguages()[0] || app.getLocale());
+}
+ipcMain.on("dil", (e) => { e.returnValue = { kod: dilKodu(), diller: Dil.diller() }; });
+
+// --- Arayüzle konuşma ---------------------------------------------------------------
+
+const ele = (kanal, fn) => ipcMain.handle(kanal, async (_e, ...a) => {
+	try { return { ok: true, deger: await fn(...a) }; } catch (e) { return { ok: false, hata: e.message }; }
+});
+
+ele("dil-ayarla", (kod) => {
+	ayar = Object.assign(ayar || {}, { dil: kod });
+	ayarYaz(ayar);
+	Dil.ayarla(kod);
+	setTimeout(() => pencere && pencere.webContents.reload(), 50);
+	return true;
+});
+
+ele("kurulum-durumu", () => ({
+	tamam: !!(ayar && ayar.kurulumTamam),
+	anaKlasor: depo.ana,
+	yedekler: ayar ? ayar.yedekler : varsayilanYedekler(),
+	eskiYedekler: ayar ? [] : eskiYedekleriBul(),
+}));
+
+ele("kurulumu-bitir", (yedekler) => {
+	yedekler = (yedekler || []).filter(Boolean);
+	ayar = Object.assign(ayar || {}, { kurulumTamam: true, yedekler });
+	ayarYaz(ayar);
+	depoKur();
+	// Eski yedeklerdeki belgeler ana klasöre gelsin
+	for (const b of depo.listele()) depo.oku(b.ad);
+	return depo.durum();
+});
+
+ele("klasor-sec", async (baslangic, baslik) => {
+	baslik = baslik && t(baslik);
+	const testKlasoru = process.env.WORDBOUGH_TEST_KLASORU && baslik && path.join(process.env.WORDBOUGH_TEST_KLASORU, "portreler");
+	if (testKlasoru) return testKlasoru;
+	const r = await dialog.showOpenDialog(pencere, { title: baslik || t("Yedek klasörünü seç"), defaultPath: baslangic, properties: ["openDirectory", "createDirectory"] });
+	return r.canceled ? null : r.filePaths[0];
+});
+
+ele("klasoru-ac", (k) => shell.openPath(k || depo.ana));
+ele("depo-durumu", () => depo.durum());
+ele("listele", () => depo.listele());
+ele("oku", (ad) => depo.oku(ad));
+ele("yaz", (ad, veri) => depo.yaz(ad, veri));
+ele("sil", (ad) => depo.sil(ad));
+ele("yeniden-adlandir", (eski, yeni) => depo.yenidenAdlandir(eski, yeni));
+ele("eski-surumler", (ad) => depo.eskiSurumler(ad));
+ele("eski-surumu-oku", (dosya) => JSON.parse(fs.readFileSync(dosya, "utf8")));
+ele("yeni-ad", (taban) => {
+	const var_ = new Set(depo.listele().map((x) => x.ad));
+	let ad = dosyaAdiTemizle(taban || t("Adsız belge")), n = 2;
+	while (var_.has(ad)) ad = `${dosyaAdiTemizle(taban || t("Adsız belge"))} ${n++}`;
+	return ad;
+});
+ele("kapat", () => { pencere.kapatilabilir = true; pencere.close(); });
+
+// --- Dışa aktarma -------------------------------------------------------------------
+
+ele("word-kaydet", async (ad, bloklar, ayarlar) => {
+	const r = await kaydetPenceresi({
+		title: t("Word olarak kaydet"), defaultPath: path.join(app.getPath("documents"), dosyaAdiTemizle(ad) + ".docx"),
+		filters: [{ name: t("Word belgesi"), extensions: ["docx"] }],
+	}, dosyaAdiTemizle(ad) + ".docx");
+	if (r.canceled) return null;
+	fs.writeFileSync(r.filePath, await docxYap(bloklar, ayarlar));
+	return r.filePath;
+});
+
+ele("pdf-kaydet", async (ad, html) => {
+	const r = await kaydetPenceresi({
+		title: t("PDF olarak kaydet"), defaultPath: path.join(app.getPath("documents"), dosyaAdiTemizle(ad) + ".pdf"),
+		filters: [{ name: "PDF", extensions: ["pdf"] }],
+	}, dosyaAdiTemizle(ad) + ".pdf");
+	if (r.canceled) return null;
+	const gizli = new BrowserWindow({ show: false, webPreferences: { javascript: false } });
+	await gizli.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
+	const pdf = await gizli.webContents.printToPDF({ pageSize: "A4", printBackground: true, margins: { marginType: "none" } });
+	gizli.destroy();
+	fs.writeFileSync(r.filePath, pdf);
+	return r.filePath;
+});
+
+// Word'deki "Farklı kaydet" gibi: belgeyi istenen yere bir belge dosyası olarak bırak
+ele("farkli-kaydet", async (ad, veri) => {
+	const r = await kaydetPenceresi({
+		title: t("Kaydet"), defaultPath: path.join(app.getPath("documents"), dosyaAdiTemizle(ad) + KIMLIK.belgeUzantisi),
+		filters: [{ name: t(KIMLIK.belgeTuru), extensions: [KIMLIK.belgeUzantisi.slice(1)] }],
+	}, dosyaAdiTemizle(ad) + KIMLIK.belgeUzantisi);
+	if (r.canceled) return null;
+	guvenliYaz(r.filePath, belgeMetni(veri));
+	return r.filePath;
+});
+ele("dis-yaz", (dosya, veri) => { guvenliYaz(dosya, belgeMetni(veri)); return true; });
+ele("hikaye-ac", async (dosya) => {
+	if (!dosya) {
+		const r = await acPenceresi({ title: t("Aç"), filters: [{ name: t(KIMLIK.belgeTuru), extensions: [KIMLIK.belgeUzantisi.slice(1)] }], properties: ["openFile"] }, "disaridan" + KIMLIK.belgeUzantisi);
+		if (r.canceled) return null;
+		dosya = r.filePaths[0];
+	}
+	const b = belgeOku(dosya);
+	if (!b) throw new Error(t("Bu dosya bir {tur} değil ya da bozuk.", { tur: t(KIMLIK.belgeTuru) }));
+	return { dosya, veri: b.veri, ad: path.basename(dosya).slice(0, -KIMLIK.belgeUzantisi.length) };
+});
+ele("baslangic-dosyasi", () => { const d = acilacakDosya; acilacakDosya = null; return d; });
+
+// Portreler: seçilen portre klasöründen yalnız <ad>_<ifade>.png dosyaları okunur
+ele("portre-oku", (klasor, dosya) => {
+	if (!klasor || !/^[a-z0-9_]+\.png$/.test(dosya)) return null;
+	const yol = path.join(klasor, dosya);
+	if (!fs.existsSync(yol)) return null;
+	return "data:image/png;base64," + fs.readFileSync(yol).toString("base64");
+});
+
+// Diyalog ayar dosyası (karakterler, ifadeler, komutlar...) içe al
+ele("ayar-dosyasi-ac", async () => {
+	const r = await acPenceresi({ title: t("Ayar dosyası aç"), filters: [{ name: t("Ayar dosyası"), extensions: ["json"] }], properties: ["openFile"] }, "ayar.json");
+	if (r.canceled) return null;
+	const j = JSON.parse(fs.readFileSync(r.filePaths[0], "utf8").replace(/^\ufeff/, ""));
+	// Portre klasörü ayar dosyasının bulunduğu yere göre yazılır (ör. "portreler")
+	if (typeof j.portre_klasoru === "string" && j.portre_klasoru) j.portre_klasoru_tam = path.resolve(path.dirname(r.filePaths[0]), j.portre_klasoru);
+	return j;
+});
+
+ele("dosyayi-goster", (d) => { if (!process.env.WORDBOUGH_TEST_KLASORU) shell.showItemInFolder(d); });
+
+// Word'den aktarım: .docx → HTML (mammoth, internetsiz)
+ele("word-ac", async () => {
+	const r = await acPenceresi({ title: t("Word belgesi aç"), filters: [{ name: t("Word belgesi"), extensions: ["docx"] }], properties: ["openFile"] }, "ice-aktar.docx");
+	if (r.canceled) return null;
+	const mammoth = require("mammoth");
+	const sonuc = await mammoth.convertToHtml({ path: r.filePaths[0] }, {
+		styleMap: ["p[style-name='Title'] => h1:fresh", "p[style-name='Subtitle'] => h2:fresh", "p[style-name='Quote'] => blockquote:fresh"],
+	});
+	return { ad: path.basename(r.filePaths[0], ".docx"), html: sonuc.value, uyarilar: sonuc.messages.length };
+});
+
+// --- Dış dosya bağlantısı ---------------------------------------------------------------
+// Bir diyalog bölümü bir diyalog dosyasına (ör. .dialogue) bağlanır. Belgede değişince dosyaya yazılır;
+// dosya başka bir programda değişirse uygulamaya haber verilir.
+
+const sonMetin = new Map(); // dosya → bildiğimiz son içerik (kendi yazdığımızı geri bildirmemek için)
+const izlenen = new Set();
+
+ele("baglanti-dosyasi-sec", async (onerilenAd) => {
+	const r = await kaydetPenceresi({
+		title: t(".dialogue dosyası seç ya da oluştur"), defaultPath: dosyaAdiTemizle(onerilenAd || "diyalog") + ".dialogue",
+		filters: BICIM_SUZGECLERI,
+	}, "bagli.dialogue");
+	return r.canceled ? null : r.filePath;
+});
+
+ele("baglanti-dosyasi-ac", async () => {
+	const r = await acPenceresi({ title: t(".dialogue dosyası aç"), filters: BICIM_SUZGECLERI, properties: ["openFile"] }, "disaridan.dialogue");
+	if (r.canceled) return null;
+	return { dosya: r.filePaths[0], metin: fs.readFileSync(r.filePaths[0], "utf8") };
+});
+
+ele("baglanti-oku", (dosya) => (fs.existsSync(dosya) ? fs.readFileSync(dosya, "utf8") : null));
+
+ele("baglanti-yaz", (dosya, metin) => {
+	if (fs.existsSync(dosya) && fs.readFileSync(dosya, "utf8") === metin) return false;
+	sonMetin.set(dosya, metin);
+	fs.writeFileSync(dosya, metin, "utf8");
+	return true;
+});
+
+ele("baglanti-izle", (dosyalar) => {
+	for (const d of [...izlenen]) if (!dosyalar.includes(d)) { fs.unwatchFile(d); izlenen.delete(d); }
+	for (const d of dosyalar) {
+		if (izlenen.has(d)) continue;
+		izlenen.add(d);
+		if (!sonMetin.has(d)) sonMetin.set(d, fs.existsSync(d) ? fs.readFileSync(d, "utf8") : null);
+		fs.watchFile(d, { interval: 1000 }, () => {
+			let metin = null;
+			try { metin = fs.readFileSync(d, "utf8"); } catch (_) { return; }
+			if (metin === sonMetin.get(d)) return;
+			sonMetin.set(d, metin);
+			if (pencere) pencere.webContents.send("baglanti-degisti", d, metin);
+		});
+	}
+	return true;
+});

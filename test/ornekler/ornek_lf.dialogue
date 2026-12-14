@@ -1,0 +1,11 @@
+# Oyunun kendi mesajları.
+
+~ kayit
+Etrafını yumuşak, sıcak bir ışık sarıyor.
+- Kaydet
+	if kaydet()
+		Oyun kaydedildi.
+	else
+		Kaydedilemedi...
+- Vazgeç
+=> END

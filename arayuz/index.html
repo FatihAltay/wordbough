@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="tr" data-tema="karanlik">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title></title>
+<link rel="icon" href="../ortak/logo.svg" type="image/svg+xml">
+<script src="tema.js"></script>
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+
+<header id="ust">
+	<img id="logo" src="../ortak/logo.svg" alt="" width="22" height="22">
+	<button id="btn-sol" class="ikon" title="Belgeler listesini aç/kapat" aria-label="Belgeler">
+		<svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
+	</button>
+	<input id="belge-adi" spellcheck="false" title="Belgenin adı (değiştirmek için yaz, Enter)">
+	<span id="kayit-durumu" title="Belgen bu klasörlere kaydediliyor"></span>
+	<div class="bosluk"></div>
+	<button id="btn-ac" title="Bilgisayardaki bir belge dosyasını aç">Aç…</button>
+	<button id="btn-farkli" title="Belgeyi istediğin yere bir dosya olarak kaydet; sonraki kayıtlarda o dosya da güncellenir">Kaydet…</button>
+	<span class="ayrac-dikey"></span>
+	<button id="btn-word-ac" title="Bir Word belgesini (.docx) yeni bir belge olarak aç">Word aç</button>
+	<span class="ayrac-dikey"></span>
+	<button id="btn-word" title="Bu belgeyi Word dosyası (.docx) olarak kaydet">Word</button>
+	<button id="btn-pdf" title="Bu belgeyi PDF olarak kaydet">PDF</button>
+	<span class="ayrac-dikey"></span>
+	<button id="btn-tema" class="ikon" title="Aydınlık / karanlık tema" aria-label="Tema">
+		<svg class="gunes" viewBox="0 0 20 20" width="18" height="18"><circle cx="10" cy="10" r="3.6" fill="currentColor"/><path d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M4.2 15.8l1.7-1.7M14.1 5.9l1.7-1.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+		<svg class="ay" viewBox="0 0 20 20" width="18" height="18"><path d="M15.5 12.6A6.5 6.5 0 0 1 7.4 4.5a6.5 6.5 0 1 0 8.1 8.1z" fill="currentColor"/></svg>
+	</button>
+	<button id="btn-ayarlar" class="ikon" title="Yedekler ve ayarlar" aria-label="Ayarlar">
+		<svg viewBox="0 0 20 20" width="18" height="18"><circle cx="10" cy="10" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+	</button>
+	<button id="btn-dallar" class="dallar-dugmesi" aria-pressed="false" title="Sağdaki Dallar panelini aç/kapat (Ctrl+D)">
+		<svg viewBox="0 0 20 20" width="18" height="18"><circle cx="10" cy="4" r="2" fill="currentColor"/><circle cx="5" cy="15" r="2" fill="currentColor"/><circle cx="15" cy="15" r="2" fill="currentColor"/><path d="M10 6v3M10 9c-4 0-5 2-5 4M10 9c4 0 5 2 5 4" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>
+		Dallar
+	</button>
+</header>
+
+<div id="bicim">
+	<select id="paragraf" title="Paragraf türü">
+		<option value="p">Normal</option>
+		<option value="h1">Başlık 1</option>
+		<option value="h2">Başlık 2</option>
+		<option value="h3">Başlık 3</option>
+		<option value="blockquote">Alıntı</option>
+	</select>
+	<input id="yazi-tipi" list="yazi-tipleri" title="Yazı tipi (bilgisayardaki bütün yazı tipleri)" spellcheck="false">
+	<datalist id="yazi-tipleri"></datalist>
+	<select id="boyut" title="Yazı boyutu (punto)"></select>
+	<span class="ayrac-dikey"></span>
+	<button data-komut="bold" class="ikon b" title="Kalın (Ctrl+B)"><b>K</b></button>
+	<button data-komut="italic" class="ikon" title="İtalik (Ctrl+I)"><i>İ</i></button>
+	<button data-komut="underline" class="ikon" title="Altı çizili (Ctrl+U)"><u>A</u></button>
+	<button data-komut="strikeThrough" class="ikon" title="Üstü çizili"><s>Ü</s></button>
+	<label class="renk" title="Yazı rengi"><input type="color" id="renk" value="#1c2333"><span></span></label>
+	<span class="ayrac-dikey"></span>
+	<button data-komut="justifyLeft" class="ikon" title="Sola yasla"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M3 5h14M3 9h9M3 13h14M3 17h9" stroke="currentColor" stroke-width="1.7"/></svg></button>
+	<button data-komut="justifyCenter" class="ikon" title="Ortala"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M3 5h14M5.5 9h9M3 13h14M5.5 17h9" stroke="currentColor" stroke-width="1.7"/></svg></button>
+	<button data-komut="justifyRight" class="ikon" title="Sağa yasla"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M3 5h14M8 9h9M3 13h14M8 17h9" stroke="currentColor" stroke-width="1.7"/></svg></button>
+	<button data-komut="justifyFull" class="ikon" title="İki yana yasla"><svg viewBox="0 0 20 20" width="16" height="16"><path d="M3 5h14M3 9h14M3 13h14M3 17h14" stroke="currentColor" stroke-width="1.7"/></svg></button>
+	<span class="ayrac-dikey"></span>
+	<button data-komut="insertUnorderedList" class="ikon" title="Madde işaretli liste"><svg viewBox="0 0 20 20" width="16" height="16"><circle cx="4" cy="6" r="1.4" fill="currentColor"/><circle cx="4" cy="14" r="1.4" fill="currentColor"/><path d="M8 6h9M8 14h9" stroke="currentColor" stroke-width="1.7"/></svg></button>
+	<button data-komut="insertOrderedList" class="ikon" title="Numaralı liste"><svg viewBox="0 0 20 20" width="16" height="16"><text x="1.5" y="8.5" font-size="7" fill="currentColor" font-family="sans-serif">1</text><text x="1.5" y="16.5" font-size="7" fill="currentColor" font-family="sans-serif">2</text><path d="M8 6h9M8 14h9" stroke="currentColor" stroke-width="1.7"/></svg></button>
+	<button id="btn-ayrac" class="ikon" title="Sahne ayracı (* * *)">✱</button>
+	<div class="bosluk"></div>
+	<button id="btn-diyalog" class="diyalog-ekle" title="İmlecin olduğu yere dallanan bir diyalog ekle">+ Diyalog</button>
+</div>
+
+<div id="govde">
+	<aside id="sol">
+		<div class="sol-ust">
+			<button id="btn-yeni" class="ana" title="Yeni belge">Yeni</button>
+			<input id="ara" type="search" placeholder="Ara">
+		</div>
+		<nav id="belgeler" aria-label="Belgeler"></nav>
+		<div id="anahat-kap">
+			<h2>İçindekiler</h2>
+			<nav id="anahat"></nav>
+		</div>
+	</aside>
+
+	<main id="masa">
+		<article id="kagit" contenteditable="true" spellcheck="true"></article>
+	</main>
+
+	<aside id="sag" hidden>
+		<div class="sag-ust">
+			<select id="bolum-sec" title="Hangi diyalog"></select>
+			<button id="btn-bolum-ad" class="ikon" title="Bu diyaloğun adını değiştir">✎</button>
+			<button id="btn-kagitta-goster" class="ikon" title="Kâğıtta bu diyaloğa git">⇱</button>
+			<button id="btn-diyalog-ayar" title="Karakterler, ifadeler, portreler, komutlar">Ayarlar</button>
+			<div class="bosluk"></div>
+			<div class="bagla">
+				<button id="btn-bagla" title="Bu diyaloğu bir dosyaya bağla (ör. oyun projesindeki .dialogue dosyası)">Bağla</button>
+				<div id="bagla-menu" hidden>
+					<button id="btn-bagla-dosya" title="Bu diyaloğu bir .dialogue dosyasına bağla; değişiklikler iki yönlü aktarılır">.dialogue dosyasına bağla…</button>
+					<button id="btn-bagla-al" title="Bir .dialogue dosyasını belgeye diyalog olarak al">.dialogue dosyası al…</button>
+					<button id="btn-bagla-kopar" hidden>Bağlantıyı kopar</button>
+					<p id="bagla-bilgi" class="kucuk"></p>
+				</div>
+			</div>
+		</div>
+		<div id="panel"></div>
+		<div class="sag-tutamak" title="Sürükleyerek genişlet"></div>
+	</aside>
+</div>
+
+<div id="bildirim" role="status" hidden></div>
+
+<dialog id="kurulum">
+	<label class="dil-sec">Dil <select id="kurulum-dil"></select></label>
+	<h2>Belgelerin nerede dursun?</h2>
+	<p>Her belge üç yere birden kaydedilir. Biri silinse ya da bozulsa öbüründen kendiliğinden geri gelir.</p>
+	<div id="eski-yedek-bilgi" class="bilgi-kutusu" hidden></div>
+	<ol class="yerler">
+		<li><span class="yer-ad">Uygulama</span><code id="kurulum-ana"></code></li>
+		<li><span class="yer-ad">1. yedek</span><code id="kurulum-y1"></code><button data-sec="0">Değiştir</button></li>
+		<li><span class="yer-ad">2. yedek</span><code id="kurulum-y2"></code><button data-sec="1">Değiştir</button></li>
+	</ol>
+	<p class="kucuk">Yedekleri farklı yerlere koymak en güvenlisi: biri Belgeler'de, biri Masaüstü'nde ya da bir USB bellekte. Bir yedek dosyasını kopyalayıp başka bilgisayardaki yedek klasörüne yapıştırmak, belgeyi oraya taşımak için yeter.</p>
+	<div class="dialog-dugmeler"><button id="btn-kurulum-tamam" class="ana">Başla</button></div>
+</dialog>
+
+<dialog id="diyalog-ayar">
+	<h2>Diyalog ayarları</h2>
+	<p class="kucuk">Bu belgedeki bütün diyaloglar için geçerli.</p>
+	<div class="ayar-alanlari">
+		<label>Karakterler <input id="da-karakterler" placeholder="Ada, Kuzgun, Bekçi"></label>
+		<label>İfadeler <input id="da-ifadeler" placeholder="normal, mutlu, utangac"></label>
+		<label>Değişken öneki <input id="da-onek" placeholder="hikaye"></label>
+		<label>Portreler
+			<span class="satir"><code id="da-portre">Seçilmedi</code><button id="da-portre-sec">Seç…</button><button id="da-portre-kaldir">Kaldır</button></span>
+			<small>Dosya adları: <code>karakter_ifade.png</code>, 96×96 piksel (ör. <code>kuzgun_mutlu.png</code>). İfade yoksa <code>karakter_normal.png</code>.</small>
+		</label>
+		<label>Komutlar
+			<span class="satir"><span id="da-komutlar" class="kucuk"></span><button id="da-ayar-al" title="Bir projenin ayar dosyasından (wordbough.json ya da diyalog_araci.json) her şeyi al">Ayar dosyasından al…</button></span>
+		</label>
+	</div>
+	<div class="dialog-dugmeler"><button id="da-iptal">Vazgeç</button><button id="da-tamam" class="ana">Kaydet</button></div>
+</dialog>
+
+<dialog id="ayarlar">
+	<label class="dil-sec">Dil <select id="ayar-dil"></select></label>
+	<h2>Yedekler</h2>
+	<ol class="yerler" id="ayar-yerler"></ol>
+	<p class="kucuk">Bir yedek klasörünü değiştirince eski klasördeki dosyalar silinmez.</p>
+	<h2>Eski sürümler</h2>
+	<div id="eski-surumler" class="eski-surumler"></div>
+	<div class="dialog-dugmeler"><button id="btn-ayar-kapat" class="ana">Kapat</button></div>
+</dialog>
+
+<script src="../ortak/dil.js"></script>
+<script src="../ortak/diller/en.js"></script>
+<script src="../ortak/kimlik.js"></script>
+<script src="../ortak/cekirdek.js"></script>
+<script src="../ortak/bicimler/dialogue.js"></script>
+<script src="../ortak/dal-agaci.js"></script>
+<script src="panel.js"></script>
+<script src="uygulama.js"></script>
+</body>
+</html>

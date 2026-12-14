@@ -1,0 +1,934 @@
+/* Arayüz (uygulamanın adı ortak/kimlik.js'te) */
+(function () {
+	"use strict";
+	const C = window.DiyalogCekirdek;
+	const masa = window.masa;
+	const $ = (s) => document.querySelector(s);
+	const kagit = $("#kagit");
+	const KIMLIK = window.UygulamaKimligi;
+	document.title = KIMLIK.ad;
+
+	// --- Dil: ana süreç hangi dilin seçili olduğunu söyler; arayüz yazıları ekrana çıkarken çevrilir.
+	const Dil = window.Dil;
+	const t = Dil.t;
+	Dil.ayarla(masa.dil.kod);
+	document.documentElement.lang = Dil.kod();
+	C.ceviri = t;
+	// Kullanıcının kendi yazdıkları (kâğıt, cümleler, seçenekler, adlar) çevrilmez:
+	const KULLANICI_YAZISI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b";
+	Dil.izle(document.body, KULLANICI_YAZISI);
+	const eskiConfirm = window.confirm.bind(window), eskiPrompt = window.prompt.bind(window);
+	window.confirm = (m) => eskiConfirm(Dil.metniCevir(m));
+	window.prompt = (m, v) => eskiPrompt(Dil.metniCevir(m), v);
+
+	const VARSAYILAN_FONT = "Times New Roman";
+	const VARSAYILAN_BOYUT = 12;
+	const BOYUTLAR = [8, 9, 10, 10.5, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48, 60, 72];
+	const IPLIK = ["var(--iplik-1)", "var(--iplik-2)", "var(--iplik-3)", "var(--iplik-4)", "var(--iplik-5)"];
+
+	const D = {
+		ad: null,          // açık belgenin dosya adı
+		belge: null,       // { baslik, icerik, diyaloglar: { id: { ad, metin, konum, disDosya } }, karakterler }
+		kirli: false,
+		bolum: null,       // sağ panelde açık diyalog id'si
+		kurulum: null,
+		yedekSayisi: 0,
+	};
+
+	function el(etiket, oz, ...cocuk) {
+		const e = document.createElement(etiket);
+		if (oz) for (const [k, v] of Object.entries(oz)) {
+			if (v === undefined || v === null || v === false) continue;
+			if (k === "class") e.className = v;
+			else if (k === "style") e.style.cssText = v;
+			else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+			else if (v === true) e.setAttribute(k, "");
+			else e.setAttribute(k, v);
+		}
+		for (const c of cocuk.flat()) if (c !== null && c !== undefined && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
+		return e;
+	}
+
+	let bildirimZaman = 0;
+	function bildir(m, hata) {
+		const b = $("#bildirim");
+		b.textContent = m; b.className = hata ? "hata" : ""; b.hidden = false;
+		clearTimeout(bildirimZaman);
+		bildirimZaman = setTimeout(() => (b.hidden = true), hata ? 6000 : 2600);
+	}
+
+	/** Diyalog ayarları: belgenin kendi ayarları, yoksa varsayılanlar (karakterler hep belgeden de toplanır). */
+	const ayar = () => Object.assign(C.ayarBirlestir((D.belge && D.belge.diyalogAyari) || null), { karakterler: karakterler() });
+	function karakterler() {
+		const kendi = D.belge && D.belge.diyalogAyari && D.belge.diyalogAyari.karakterler;
+		const set = new Set([...(kendi || []), ...(D.belge && D.belge.karakterler || [])]);
+		if (D.belge) for (const b of Object.values(D.belge.diyaloglar)) for (const k of C.karakterleriBul(C.belgeOku(b.metin))) set.add(k);
+		return [...set];
+	}
+
+	// --- Kurulum: yedek klasörleri ---------------------------------------------------
+
+	async function kurulumuGoster() {
+		const k = await masa.kurulumDurumu();
+		D.kurulum = k;
+		if (k.tamam) return;
+		const yedekler = (k.eskiYedekler && k.eskiYedekler.length ? k.eskiYedekler : k.yedekler).slice(0, 2);
+		while (yedekler.length < 2) yedekler.push(k.yedekler[yedekler.length]);
+		const dlg = $("#kurulum");
+		$("#kurulum-ana").textContent = k.anaKlasor;
+		const goster = () => { $("#kurulum-y1").textContent = yedekler[0]; $("#kurulum-y2").textContent = yedekler[1]; };
+		goster();
+		if (k.eskiYedekler && k.eskiYedekler.length) {
+			const b = $("#eski-yedek-bilgi");
+			b.hidden = false;
+			b.textContent = "Önceki bir kurulumdan kalan yedekler bulundu. Başla'ya basınca içlerindeki belgeler geri gelecek.";
+		}
+		dlg.querySelectorAll("[data-sec]").forEach((btn) => btn.addEventListener("click", async () => {
+			const i = +btn.dataset.sec;
+			const k2 = await masa.klasorSec(yedekler[i]);
+			if (k2) { yedekler[i] = k2; goster(); }
+		}));
+		dlg.showModal();
+		await new Promise((ok) => $("#btn-kurulum-tamam").addEventListener("click", ok, { once: true }));
+		await masa.kurulumuBitir(yedekler);
+		dlg.close();
+	}
+
+	async function ayarlariGoster() {
+		const dlg = $("#ayarlar");
+		const ciz = async () => {
+			const durum = await masa.depoDurumu();
+			const kap = $("#ayar-yerler");
+			kap.innerHTML = "";
+			durum.forEach((d, i) => {
+				kap.append(el("li", null,
+					el("span", { class: "yer-ad" }, i === 0 ? "Uygulama" : i + ". yedek"),
+					el("span", null, el("code", null, d.klasor), el("br"), el("span", { class: d.yazilabilir ? "durum-iyi" : "durum-kotu" }, d.yazilabilir ? "Hazır" : "Yazılamıyor")),
+					el("span", null,
+						el("button", { onclick: () => masa.klasoruAc(d.klasor) }, "Aç"),
+						i > 0 ? el("button", { onclick: async () => {
+							const yeni = await masa.klasorSec(d.klasor);
+							if (!yeni) return;
+							const yedekler = durum.slice(1).map((x) => x.klasor);
+							yedekler[i - 1] = yeni;
+							await masa.kurulumuBitir(yedekler);
+							if (D.ad) await kaydet(true);
+							ciz();
+						} }, "Değiştir") : "")));
+			});
+			const es = $("#eski-surumler");
+			es.innerHTML = "";
+			const liste = D.ad ? await masa.eskiSurumler(D.ad) : [];
+			if (!liste.length) es.append(el("p", { class: "kucuk" }, "Henüz eski sürüm yok. Belgeyi her kaydettiğinde (dakikada en fazla bir) yedeklere bir sürüm eklenir; son 10 tanesi tutulur."));
+			for (const s of liste) es.append(el("button", { onclick: async () => {
+				const veri = await masa.eskiSurumuOku(s.dosya);
+				const ad = await masa.yeniAd(D.ad + t(" (eski sürüm)"));
+				await masa.yaz(ad, Object.assign(veri, { baslik: ad }));
+				dlg.close();
+				await listeyiYenile();
+				await ac(ad);
+				bildir(`Eski sürüm “${ad}” adıyla açıldı. Asıl belgen değişmedi.`);
+			} }, s.ad));
+		};
+		await ciz();
+		dlg.showModal();
+	}
+
+	// --- Belgeler listesi -------------------------------------------------------------
+
+	let liste = [];
+	async function listeyiYenile() {
+		liste = await masa.listele();
+		listeyiCiz();
+	}
+
+	function zamanYaz(t) {
+		const d = new Date(t), simdi = new Date();
+		if (d.toDateString() === simdi.toDateString()) return d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+		return d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+	}
+
+	function listeyiCiz() {
+		const kap = $("#belgeler");
+		const ara = $("#ara").value.trim().toLocaleLowerCase("tr");
+		kap.innerHTML = "";
+		const gorunen = liste.filter((b) => !ara || b.ad.toLocaleLowerCase("tr").includes(ara));
+		if (!gorunen.length) kap.append(el("p", { class: "kucuk", style: "padding: 0 8px" }, liste.length ? "Bulunamadı." : "Henüz belge yok."));
+		for (const b of gorunen) {
+			kap.append(el("div", { class: "belge-oge" + (b.ad === D.ad ? " secili" : ""), title: b.ad, onclick: () => ac(b.ad) },
+				el("span", { class: "ad" }, b.ad),
+				el("span", { class: "zaman" }, zamanYaz(b.degisme)),
+				el("button", { class: "sil", title: "Belgeyi sil (çöpe taşınır)", onclick: async (e) => {
+					e.stopPropagation();
+					if (!confirm(`“${b.ad}” silinsin mi? Dosya çöp klasörüne taşınır, yedeklerdeki eski sürümleri kalır.`)) return;
+					await masa.sil(b.ad);
+					if (D.ad === b.ad) { D.ad = null; D.belge = null; }
+					await listeyiYenile();
+					if (!D.ad) { if (liste[0]) await ac(liste[0].ad); else await yeniBelge(); }
+				} }, "×")));
+		}
+	}
+
+	// --- Açma / kaydetme ---------------------------------------------------------------
+
+	function bosBelge(baslik) {
+		return { baslik, icerik: "", diyaloglar: {}, karakterler: [] };
+	}
+
+	async function yeniBelge(baslik, icerik) {
+		await kaydet();
+		const ad = await masa.yeniAd(baslik || t("Adsız belge"));
+		const b = bosBelge(ad);
+		if (icerik) b.icerik = icerik;
+		const s = await masa.yaz(ad, b);
+		D.yedekSayisi = s.yazilan;
+		await listeyiYenile();
+		await ac(ad);
+		kagit.focus();
+	}
+
+	async function ac(ad) {
+		if (D.ad === ad && D.belge) return;
+		await kaydet();
+		const r = await masa.oku(ad);
+		if (!r) return bildir("Belge açılamadı.", true);
+		D.ad = ad;
+		D.belge = Object.assign(bosBelge(ad), r.veri);
+		D.kirli = false;
+		kagit.innerHTML = temizHtml(D.belge.icerik);
+		kagit.querySelectorAll("figure.dal-blok").forEach(dalBlokCiz);
+		$("#belge-adi").value = ad;
+		if (r.onarildi) bildir("Belgenin asıl kopyası eksik ya da eskiydi; yedekten geri getirildi.");
+		durumYaz("Açıldı");
+		listeyiCiz();
+		anahatCiz();
+		bolumleriDoldur();
+		baglantiIzle();
+		const ilk = Object.keys(D.belge.diyaloglar)[0];
+		if (ilk) bolumAc(ilk, false); else panel.bos();
+	}
+
+	function durumYaz(m, hata) {
+		const d = $("#kayit-durumu");
+		d.textContent = m;
+		d.classList.toggle("hata", !!hata);
+	}
+
+	/** Kâğıdın içeriği: diyalog blokları boş yer tutucu olarak saklanır (asıl hâli diyaloglar'da). */
+	function icerikAl() {
+		const kopya = kagit.cloneNode(true);
+		kopya.querySelectorAll("figure.dal-blok").forEach((f) => { f.innerHTML = ""; f.className = "dal-blok"; f.removeAttribute("style"); });
+		return kopya.innerHTML;
+	}
+
+	let kayitZamani = 0;
+	function kirlendi() {
+		D.kirli = true;
+		durumYaz("Kaydedilmedi");
+		clearTimeout(kayitZamani);
+		kayitZamani = setTimeout(() => kaydet(), 1200);
+	}
+
+	let kaydediliyor = null;
+	async function kaydet(zorla) {
+		if (!D.ad || !D.belge || (!D.kirli && !zorla)) return;
+		clearTimeout(kayitZamani);
+		if (kaydediliyor) await kaydediliyor;
+		D.belge.icerik = icerikAl();
+		D.belge.baslik = D.ad;
+		D.kirli = false;
+		kaydediliyor = masa.yaz(D.ad, D.belge).then(async (s) => {
+			// Kullanıcının seçtiği yerlerdeki kopyalar (Kaydet… ile bırakılanlar)
+			for (const d of D.belge.disKopyalar || []) {
+				try { await masa.disYaz(d, D.belge); s.yazilan++; } catch (e) { s.hatalar.push({ klasor: d, mesaj: e.message }); }
+			}
+			D.yedekSayisi = s.yazilan;
+			const saat = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+			if (s.hatalar.length) durumYaz(`Kaydedildi ${saat}, ama ${s.hatalar.length} yere yazılamadı`, true);
+			else durumYaz(`Kaydedildi ${saat} · ${s.yazilan} yerde`);
+			const b = liste.find((x) => x.ad === D.ad);
+			if (b) { b.degisme = Date.now(); listeyiCiz(); }
+		}).catch((e) => { D.kirli = true; durumYaz("Kaydedilemedi: " + e.message, true); }).finally(() => (kaydediliyor = null));
+		await kaydediliyor;
+	}
+
+	async function yenidenAdlandir() {
+		const yeni = $("#belge-adi").value.trim();
+		if (!yeni || yeni === D.ad) { $("#belge-adi").value = D.ad || ""; return; }
+		await kaydet();
+		try {
+			const ad = await masa.yenidenAdlandir(D.ad, yeni);
+			D.ad = null;
+			await listeyiYenile();
+			await ac(ad);
+			bildir(`Adı “${ad}” oldu.`);
+		} catch (e) {
+			bildir(e.message, true);
+			$("#belge-adi").value = D.ad;
+		}
+	}
+
+	/** Yapıştırılan / Word'den gelen HTML'i güvenli ve sade hâle getirir. */
+	function temizHtml(html) {
+		const sablon = document.createElement("template");
+		sablon.innerHTML = html || "";
+		const izinli = new Set(["P", "H1", "H2", "H3", "H4", "BLOCKQUOTE", "UL", "OL", "LI", "B", "STRONG", "I", "EM", "U", "S", "STRIKE", "BR", "HR", "SPAN", "FONT", "SUB", "SUP", "FIGURE", "DIV", "A", "IMG", "TABLE", "TBODY", "THEAD", "TR", "TD", "TH"]);
+		const gez = (dugum) => {
+			for (const c of [...dugum.childNodes]) {
+				if (c.nodeType === 8) { c.remove(); continue; }
+				if (c.nodeType !== 1) continue;
+				if (!izinli.has(c.tagName)) { if (["SCRIPT", "STYLE", "IFRAME", "OBJECT", "META", "LINK"].includes(c.tagName)) c.remove(); else { gez(c); c.replaceWith(...c.childNodes); } continue; }
+				for (const a of [...c.attributes]) {
+					const ok = a.name === "style" || (c.tagName === "FIGURE" && (a.name === "class" || a.name === "data-id" || a.name === "contenteditable")) || (c.tagName === "IMG" && a.name === "src" && /^data:image\//.test(a.value)) || (c.tagName === "FONT" && (a.name === "face" || a.name === "color")) || (c.tagName === "A" && a.name === "href" && /^https?:/.test(a.value));
+					if (!ok) c.removeAttribute(a.name);
+				}
+				if (c.hasAttribute("style")) c.setAttribute("style", c.getAttribute("style").replace(/(position|z-index|behavior|expression)[^;]*;?/gi, ""));
+				gez(c);
+			}
+		};
+		gez(sablon.content);
+		const kap = document.createElement("div");
+		kap.append(sablon.content);
+		kap.querySelectorAll("figure").forEach((f) => { if (!f.classList.contains("dal-blok")) f.replaceWith(...f.childNodes); else f.setAttribute("contenteditable", "false"); });
+		return kap.innerHTML;
+	}
+
+	// --- Kâğıttaki diyalog blokları --------------------------------------------------------
+
+	function yeniId() {
+		return "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+	}
+
+	function dalBlokCiz(fig) {
+		const id = fig.dataset.id;
+		const b = D.belge.diyaloglar[id];
+		fig.setAttribute("contenteditable", "false");
+		fig.className = "dal-blok" + (D.bolum === id && !$("#sag").hidden ? " etkin" : "");
+		fig.innerHTML = "";
+		if (!b) { fig.append(el("figcaption", null, t("Bu diyalog bulunamadı"))); return; }
+		fig.append(el("figcaption", null, el("span", null, b.ad), b.disDosya ? el("span", { class: "duzenle", title: b.disDosya }, t("Dosyaya bağlı")) : "", el("span", { class: "duzenle" }, t("Düzenle"))));
+		const satirlar = window.DalAgaci.dalSatirlari(C.belgeOku(b.metin), ayar());
+		if (!satirlar.length) fig.append(el("div", { class: "dal-satir t-bilgi", style: "--d:0" }, t("Boş diyalog")));
+		for (const s of satirlar) {
+			const d = el("div", { class: "dal-satir t-" + s.tur, style: `--d:${s.derinlik}`, "data-dugum": s.dugum || "" });
+			for (let k = 0; k < s.derinlik; k++) d.append(el("span", { class: "iplik", style: `left:${k * 22 + 7}px;background:${IPLIK[k % IPLIK.length]}` }));
+			if (s.tur === "konusma") d.append(el("b", null, s.karakter + ": "), s.metin);
+			else d.append(s.metin);
+			fig.append(d);
+		}
+	}
+
+	function dalBloklariniYenile(id) {
+		kagit.querySelectorAll(id ? `figure.dal-blok[data-id="${id}"]` : "figure.dal-blok").forEach(dalBlokCiz);
+	}
+
+	function diyalogEkle() {
+		if (!D.belge) return;
+		const id = yeniId();
+		const n = Object.keys(D.belge.diyaloglar).length + 1;
+		const kisi = karakterler()[0];
+		D.belge.diyaloglar[id] = {
+			ad: t("Diyalog {n}", { n }),
+			metin: kisi ? `~ baslangic\n${kisi}: \n=> END\n` : "~ baslangic\n" + t("İlk cümleyi buraya yaz.") + "\n=> END\n",
+			konum: {}, disDosya: null,
+		};
+		const fig = el("figure", { class: "dal-blok", "data-id": id, contenteditable: "false" });
+		const sonra = el("p", null, el("br"));
+		const sec = getSelection();
+		let yerlesti = false;
+		if (sec.rangeCount && kagit.contains(sec.anchorNode)) {
+			// İmlecin olduğu paragraftan sonra ekle
+			let blok = sec.anchorNode.nodeType === 1 ? sec.anchorNode : sec.anchorNode.parentElement;
+			while (blok && blok.parentElement !== kagit) blok = blok.parentElement;
+			if (blok) { blok.after(fig, sonra); yerlesti = true; }
+		}
+		if (!yerlesti) kagit.append(fig, sonra);
+		dalBlokCiz(fig);
+		bolumleriDoldur();
+		panelAc(true);
+		bolumAc(id);
+		anahatCiz();
+		kirlendi();
+	}
+
+	// --- Sağ panel --------------------------------------------------------------------
+
+	const portreOnbellek = new Map();
+	const panel = new window.DalPaneli($("#panel"), {
+		ayar,
+		karakterler,
+		bildir,
+		tumMetin: () => (D.belge ? Object.values(D.belge.diyaloglar).map((b) => b.metin).join("\n") : ""),
+		/** Portre: <klasör>/<karakter>_<ifade>.png, yoksa _normal.png. */
+		portre: async (karakter, ifade) => {
+			const klasor = D.belge && D.belge.diyalogAyari && D.belge.diyalogAyari.portre_klasoru;
+			if (!klasor) return null;
+			for (const i of [ifade || "normal", "normal"]) {
+				const dosya = `${C.dosyaAdi(karakter)}_${i}.png`;
+				const k = klasor + "|" + dosya;
+				if (!portreOnbellek.has(k)) portreOnbellek.set(k, await masa.portreOku(klasor, dosya).catch(() => null));
+				if (portreOnbellek.get(k)) return portreOnbellek.get(k);
+			}
+			return null;
+		},
+		degisince: (bolum, metinDegisti) => {
+			if (!D.belge || !D.bolum) return;
+			D.belge.diyaloglar[D.bolum] = Object.assign(D.belge.diyaloglar[D.bolum], { metin: bolum.metin, konum: bolum.konum });
+			if (metinDegisti) {
+				dalBloklariniYenileGecikmeli(D.bolum);
+				baglantiyaYaz(D.bolum);
+			}
+			kirlendi();
+		},
+	});
+
+	let dalZaman = 0;
+	function dalBloklariniYenileGecikmeli(id) { clearTimeout(dalZaman); dalZaman = setTimeout(() => dalBloklariniYenile(id), 250); }
+
+	function panelAc(ac) {
+		const sag = $("#sag");
+		sag.hidden = !ac;
+		$("#btn-dallar").setAttribute("aria-pressed", String(ac));
+		localStorage.setItem("panel-acik", ac ? "1" : "0");
+		dalBloklariniYenile();
+		if (ac && D.bolum) requestAnimationFrame(() => { panel.ciz(); panel.sigdir(); });
+	}
+
+	function bolumleriDoldur() {
+		const sel = $("#bolum-sec");
+		sel.innerHTML = "";
+		const ids = kagitSirasi();
+		if (!ids.length) sel.append(el("option", { value: "" }, t("Diyalog yok")));
+		for (const id of ids) sel.append(el("option", { value: id }, D.belge.diyaloglar[id].ad));
+		sel.value = D.bolum || "";
+	}
+
+	/** Diyaloglar, kâğıtta göründükleri sırayla (kâğıtta olmayanlar sonda). */
+	function kagitSirasi() {
+		if (!D.belge) return [];
+		const sira = [...kagit.querySelectorAll("figure.dal-blok")].map((f) => f.dataset.id).filter((id) => D.belge.diyaloglar[id]);
+		for (const id of Object.keys(D.belge.diyaloglar)) if (!sira.includes(id)) sira.push(id);
+		return [...new Set(sira)];
+	}
+
+	function bolumAc(id, odakla = true) {
+		if (!D.belge || !D.belge.diyaloglar[id]) return;
+		D.bolum = id;
+		$("#bolum-sec").value = id;
+		const b = D.belge.diyaloglar[id];
+		panel.yukle({ id, ad: b.ad, metin: b.metin, konum: b.konum || {} });
+		baglantiDugmesi();
+		dalBloklariniYenile();
+		if (odakla) { const f = kagit.querySelector(`figure.dal-blok[data-id="${id}"]`); if (f) f.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+	}
+
+	// --- Diyalog ayarları ------------------------------------------------------------------
+
+	async function diyalogAyariGoster() {
+		if (!D.belge) return;
+		const dlg = $("#diyalog-ayar");
+		const a = ayar();
+		const kendi = Object.assign({}, D.belge.diyalogAyari || {});
+		const liste = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
+		$("#da-karakterler").value = (kendi.karakterler || karakterler()).join(", ");
+		$("#da-ifadeler").value = a.ifadeler.join(", ");
+		$("#da-onek").value = a.degisken_oneki;
+		let portre = kendi.portre_klasoru || null;
+		let komutlar = kendi.komutlar || null;
+		const goster = () => {
+			$("#da-portre").textContent = portre || "Seçilmedi";
+			$("#da-komutlar").textContent = `${(komutlar || a.komutlar).length} komut: ` + (komutlar || a.komutlar).map((k) => k.etiket || k.ad).join(", ");
+		};
+		goster();
+		$("#da-portre-sec").onclick = async () => { const k = await masa.klasorSec(portre || undefined, "Portre klasörünü seç"); if (k) { portre = k; goster(); } };
+		$("#da-portre-kaldir").onclick = () => { portre = null; goster(); };
+		$("#da-ayar-al").onclick = async () => {
+			try {
+				const j = await masa.ayarDosyasiAc();
+				if (!j) return;
+				if (j.karakterler) $("#da-karakterler").value = j.karakterler.map((k) => (typeof k === "string" ? k : k.ad)).join(", ");
+				if (j.ifadeler) $("#da-ifadeler").value = j.ifadeler.join(", ");
+				if (j.degisken_oneki) $("#da-onek").value = j.degisken_oneki;
+				if (j.komutlar) komutlar = j.komutlar;
+				if (j.portre_klasoru_tam) portre = j.portre_klasoru_tam;
+				kendi.yonler = j.yonler || kendi.yonler;
+				kendi.kosullar = j.kosullar || kendi.kosullar;
+				goster();
+				bildir("Ayar dosyası alındı. Kaydet'e basınca geçerli olur.");
+			} catch (e) { bildir("Ayar dosyası okunamadı: " + e.message, true); }
+		};
+		$("#da-iptal").onclick = () => dlg.close();
+		$("#da-tamam").onclick = () => {
+			D.belge.diyalogAyari = Object.assign(kendi, {
+				karakterler: liste($("#da-karakterler").value),
+				ifadeler: liste($("#da-ifadeler").value),
+				degisken_oneki: $("#da-onek").value.trim() || "hikaye",
+				portre_klasoru: portre,
+			});
+			if (komutlar) D.belge.diyalogAyari.komutlar = komutlar;
+			portreOnbellek.clear();
+			dlg.close();
+			kirlendi();
+			if (D.bolum) bolumAc(D.bolum, false);
+			dalBloklariniYenile();
+			bildir("Diyalog ayarları kaydedildi.");
+		};
+		dlg.showModal();
+	}
+
+	// --- Biçimlendirme -------------------------------------------------------------------
+
+	function komut(ad, deger) {
+		kagit.focus();
+		document.execCommand("styleWithCSS", false, true);
+		document.execCommand(ad, false, deger);
+		kirlendi();
+		durumuGuncelle();
+	}
+
+	/** Seçili yazıya punto ver: execCommand'ın 1–7 ölçeği yerine gerçek punto. */
+	function boyutVer(pt) {
+		kagit.focus();
+		document.execCommand("styleWithCSS", false, false);
+		document.execCommand("fontSize", false, "7");
+		kagit.querySelectorAll('font[size="7"]').forEach((f) => {
+			const s = el("span", { style: `font-size:${pt}pt` });
+			s.append(...f.childNodes);
+			f.replaceWith(s);
+		});
+		kirlendi();
+	}
+
+	function fontVer(ad) {
+		if (!ad) return;
+		kagit.focus();
+		document.execCommand("styleWithCSS", false, true);
+		document.execCommand("fontName", false, ad);
+		kirlendi();
+	}
+
+	function durumuGuncelle() {
+		const sec = getSelection();
+		if (!sec.rangeCount || !kagit.contains(sec.anchorNode)) return;
+		const e = sec.anchorNode.nodeType === 1 ? sec.anchorNode : sec.anchorNode.parentElement;
+		const st = getComputedStyle(e);
+		if (document.activeElement !== $("#yazi-tipi")) $("#yazi-tipi").value = st.fontFamily.split(",")[0].replace(/["']/g, "").trim();
+		const pt = Math.round(parseFloat(st.fontSize) * 0.75 * 2) / 2;
+		const bs = $("#boyut");
+		if (![...bs.options].some((o) => +o.value === pt)) bs.append(el("option", { value: pt }, String(pt)));
+		bs.value = String(pt);
+		let blok = e;
+		while (blok && blok.parentElement !== kagit && blok !== kagit) blok = blok.parentElement;
+		const tur = blok && blok !== kagit ? blok.tagName.toLowerCase() : "p";
+		$("#paragraf").value = ["h1", "h2", "h3", "blockquote"].includes(tur) ? tur : "p";
+		for (const b of document.querySelectorAll("#bicim [data-komut]")) {
+			let aktif = false;
+			try { aktif = document.queryCommandState(b.dataset.komut); } catch (_) { /* yok */ }
+			b.classList.toggle("aktif", aktif);
+		}
+	}
+
+	let yaziTipleriTam = false;
+	async function yaziTipleriniYukle() {
+		const dl = $("#yazi-tipleri");
+		let aileler = [];
+		for (let deneme = 0; deneme < 3 && !aileler.length; deneme++) {
+			try {
+				if (window.queryLocalFonts) aileler = [...new Set((await window.queryLocalFonts()).map((f) => f.family))];
+			} catch (_) { await new Promise((r) => setTimeout(r, 300)); }
+		}
+		yaziTipleriTam = aileler.length > 0;
+		if (!aileler.length) aileler = ["Times New Roman", "Arial", "Calibri", "Cambria", "Georgia", "Garamond", "Segoe UI", "Verdana", "Tahoma", "Courier New", "Book Antiqua", "Palatino Linotype", "Constantia", "Candara", "Corbel", "Bahnschrift", "Comic Sans MS", "Consolas"];
+		aileler.sort((a, b) => a.localeCompare(b, "tr"));
+		dl.innerHTML = "";
+		for (const a of aileler) dl.append(el("option", { value: a }));
+		$("#yazi-tipi").title = `Yazı tipi (bilgisayarda ${aileler.length} yazı tipi var)`;
+	}
+
+	// --- Ana hatlar ---------------------------------------------------------------------
+
+	function anahatCiz() {
+		const kap = $("#anahat");
+		kap.innerHTML = "";
+		let say = 0;
+		for (const e of kagit.children) {
+			if (/^H[1-3]$/.test(e.tagName) && e.textContent.trim()) {
+				kap.append(el("a", { class: e.tagName.toLowerCase(), onclick: () => e.scrollIntoView({ behavior: "smooth", block: "start" }) }, e.textContent.trim()));
+				say++;
+			} else if (e.matches("figure.dal-blok") && D.belge.diyaloglar[e.dataset.id]) {
+				kap.append(el("a", { class: "dal", onclick: () => { e.scrollIntoView({ behavior: "smooth", block: "center" }); panelAc(true); bolumAc(e.dataset.id); } }, "Diyalog: " + D.belge.diyaloglar[e.dataset.id].ad));
+				say++;
+			}
+		}
+		if (!say) kap.append(el("p", { class: "kucuk", style: "margin: 0 8px" }, "Başlıklar ve diyaloglar burada listelenir."));
+	}
+
+	// --- Dışa aktarma -------------------------------------------------------------------
+
+	/** Kâğıdı Word için düz bloklara çevirir. */
+	function bloklar() {
+		const sonuc = [];
+		const kokStil = getComputedStyle(kagit);
+		const kokFont = kokStil.fontFamily.split(",")[0].replace(/["']/g, "").trim();
+		const kokBoyut = parseFloat(kokStil.fontSize);
+		const kokRenk = kokStil.color;
+		const parcalar = (blok) => {
+			const p = [];
+			const gez = (n) => {
+				if (n.nodeType === 3) {
+					if (!n.textContent) return;
+					const st = getComputedStyle(n.parentElement);
+					const font = st.fontFamily.split(",")[0].replace(/["']/g, "").trim();
+					const boyut = parseFloat(st.fontSize);
+					const renk = st.color === kokRenk ? null : st.color.match(/\d+/g).slice(0, 3).map((x) => (+x).toString(16).padStart(2, "0")).join("");
+					p.push({
+						metin: n.textContent.replace(/\s+/g, " "),
+						kalin: +st.fontWeight >= 600, italik: st.fontStyle === "italic",
+						alti: st.textDecorationLine.includes("underline") || !!n.parentElement.closest("u"),
+						ustu: st.textDecorationLine.includes("line-through") || !!n.parentElement.closest("s, strike"),
+						font: font !== kokFont ? font : undefined,
+						boyut: Math.abs(boyut - kokBoyut) > 0.3 ? Math.round(boyut * 0.75 * 2) / 2 : undefined,
+						renk: renk || undefined,
+					});
+				} else if (n.nodeName === "BR") p.push({ metin: "\n" });
+				else for (const c of n.childNodes) gez(c);
+			};
+			gez(blok);
+			return p;
+		};
+		const hiza = (e) => { const a = getComputedStyle(e).textAlign; return a === "start" ? "left" : a; };
+		const isle = (e, seviye = 0) => {
+			if (e.nodeType === 3) { if (e.textContent.trim()) sonuc.push({ tur: "p", parcalar: [{ metin: e.textContent }] }); return; }
+			if (e.nodeType !== 1) return;
+			const etiket = e.tagName;
+			if (e.matches("figure.dal-blok")) {
+				const b = D.belge.diyaloglar[e.dataset.id];
+				if (b) sonuc.push({ tur: "diyalog", ad: b.ad, satirlar: window.DalAgaci.dalSatirlari(C.belgeOku(b.metin), ayar()) });
+			} else if (etiket === "UL" || etiket === "OL") {
+				for (const li of e.children) {
+					const icListe = [...li.children].filter((x) => x.tagName === "UL" || x.tagName === "OL");
+					const kopya = li.cloneNode(true);
+					kopya.querySelectorAll("ul, ol").forEach((x) => x.remove());
+					const gecici = li.cloneNode(false);
+					// Biçimleri doğru okumak için asıl düğümün metin parçalarını kullan
+					const p = parcalar(li).filter(() => true);
+					const icMetin = icListe.map((x) => x.textContent).join("");
+					sonuc.push({ tur: etiket === "UL" ? "ul" : "ol", seviye, hiza: hiza(li), parcalar: icMetin ? p.slice(0, Math.max(1, p.length - icListe.reduce((s, x) => s + parcalar(x).length, 0))) : p });
+					for (const x of icListe) isle(x, seviye + 1);
+					void kopya; void gecici;
+				}
+			} else if (etiket === "HR") sonuc.push({ tur: "ayrac" });
+			else if (/^H[1-3]$/.test(etiket)) sonuc.push({ tur: etiket.toLowerCase(), hiza: hiza(e), parcalar: parcalar(e) });
+			else if (etiket === "BLOCKQUOTE") sonuc.push({ tur: "alinti", hiza: hiza(e), parcalar: parcalar(e) });
+			else if (etiket === "DIV" && [...e.children].some((x) => /^(P|H[1-3]|UL|OL|BLOCKQUOTE|FIGURE|DIV|HR)$/.test(x.tagName))) for (const c of e.childNodes) isle(c, seviye);
+			else sonuc.push({ tur: "p", hiza: hiza(e), parcalar: parcalar(e) });
+		};
+		for (const c of kagit.childNodes) isle(c);
+		return { bloklar: sonuc, ayarlar: { font: kokFont, boyut: Math.round(kokBoyut * 0.75) } };
+	}
+
+	async function wordKaydet() {
+		if (!D.belge) return;
+		await kaydet();
+		const { bloklar: b, ayarlar } = bloklar();
+		try {
+			const d = await masa.wordKaydet(D.ad, b, ayarlar);
+			if (d) { bildir("Word belgesi kaydedildi."); masa.dosyayiGoster(d); }
+		} catch (e) { bildir("Word belgesi kaydedilemedi: " + e.message, true); }
+	}
+
+	async function pdfKaydet() {
+		if (!D.belge) return;
+		await kaydet();
+		const kopya = kagit.cloneNode(true);
+		kopya.removeAttribute("contenteditable");
+		kopya.querySelectorAll("[contenteditable]").forEach((x) => x.removeAttribute("contenteditable"));
+		kopya.querySelectorAll(".duzenle").forEach((x) => x.remove());
+		kopya.querySelectorAll(".dal-blok").forEach((x) => x.classList.remove("etkin"));
+		const stil = [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules].map((r) => r.cssText); } catch (_) { return []; } }).join("\n");
+		const html = `<!DOCTYPE html><html lang="tr" data-tema="aydinlik"><head><meta charset="utf-8"><title>${D.ad.replace(/[<&]/g, "")}</title><style>${stil}
+			@page { size: A4; margin: 25mm 25mm 25mm 25mm; }
+			html, body { background: #fff; overflow: visible; height: auto; display: block; }
+			#kagit { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
+			.dal-blok { break-inside: auto; margin-left: 0; margin-right: 0; }
+			.dal-satir { break-inside: avoid; }
+			h1, h2, h3 { break-after: avoid; }
+		</style></head><body><article id="kagit">${kopya.innerHTML}</article></body></html>`;
+		try {
+			const d = await masa.pdfKaydet(D.ad, html);
+			if (d) { bildir("PDF kaydedildi."); masa.dosyayiGoster(d); }
+		} catch (e) { bildir("PDF kaydedilemedi: " + e.message, true); }
+	}
+
+	async function farkliKaydet() {
+		if (!D.belge) return;
+		await kaydet(true);
+		try {
+			const d = await masa.farkliKaydet(D.ad, D.belge);
+			if (!d) return;
+			D.belge.disKopyalar = [...new Set([...(D.belge.disKopyalar || []), d])];
+			await kaydet(true);
+			bildir("Kaydedildi. Bundan sonra o dosya da güncellenecek.");
+			masa.dosyayiGoster(d);
+		} catch (e) { bildir("Kaydedilemedi: " + e.message, true); }
+	}
+
+	/** Bilgisayardaki bir belge dosyasını açar: kitaplığa alınır, o dosyayla bağlı kalır. */
+	async function dosyaAc(dosya) {
+		try {
+			const r = await masa.hikayeAc(dosya || null);
+			if (!r) return;
+			await kaydet();
+			const var_ = liste.find((x) => x.ad === r.ad);
+			const ad = var_ ? await masa.yeniAd(r.ad) : r.ad;
+			const veri = Object.assign({}, r.veri, { baslik: ad, disKopyalar: [...new Set([...(r.veri.disKopyalar || []), r.dosya])] });
+			await masa.yaz(ad, veri);
+			await listeyiYenile();
+			await ac(ad);
+			bildir(`“${ad}” açıldı. Değişiklikler ${r.dosya.split(/[\\/]/).pop()} dosyasına da kaydedilecek.`);
+		} catch (e) { bildir(e.message, true); }
+	}
+
+	async function wordAc() {
+		try {
+			const r = await masa.wordAc();
+			if (!r) return;
+			await yeniBelge(r.ad, temizHtml(r.html));
+			bildir(r.uyarilar ? `“${r.ad}” açıldı. Word'deki bazı özel biçimler sadeleştirildi.` : `“${r.ad}” açıldı.`);
+		} catch (e) { bildir("Word belgesi açılamadı: " + e.message, true); }
+	}
+
+	// --- Dış dosya bağlantısı (ör. oyun projesindeki .dialogue) ---------------------------------
+
+	function baglantiDugmesi() {
+		const b = D.belge && D.bolum && D.belge.diyaloglar[D.bolum];
+		const bagli = !!(b && b.disDosya);
+		$("#btn-bagla").classList.toggle("bagli", bagli);
+		$("#btn-bagla-kopar").hidden = !bagli;
+		$("#bagla-bilgi").textContent = bagli ? "Bağlı: " + b.disDosya + " — burada değişince oraya yazılır, dosya başka yerde değişince buraya gelir." : "Bu diyalog bir dosyaya bağlı değil.";
+	}
+
+	function baglantiIzle() {
+		if (!D.belge) return;
+		const dosyalar = Object.values(D.belge.diyaloglar).map((b) => b.disDosya).filter(Boolean);
+		masa.baglantiIzle(dosyalar).catch(() => {});
+	}
+
+	let baglantiZaman = {};
+	function baglantiyaYaz(id) {
+		const b = D.belge.diyaloglar[id];
+		if (!b || !b.disDosya) return;
+		clearTimeout(baglantiZaman[id]);
+		baglantiZaman[id] = setTimeout(() => masa.baglantiYaz(b.disDosya, b.metin).catch((e) => bildir("Bağlı dosyaya yazılamadı: " + e.message, true)), 600);
+	}
+
+	async function disBagla() {
+		$("#bagla-menu").hidden = true;
+		const b = D.belge && D.bolum && D.belge.diyaloglar[D.bolum];
+		if (!b) return bildir("Önce bir diyalog seç ya da ekle.", true);
+		const dosya = await masa.baglantiDosyasiSec(C.dosyaAdi(b.ad));
+		if (!dosya) return;
+		const disaridaki = await masa.baglantiOku(dosya);
+		if (disaridaki !== null && disaridaki !== b.metin) {
+			const al = confirm("Bu dosya zaten var ve içi farklı.\n\nTamam: dosyadaki diyaloğu buraya al.\nİptal: buradaki diyaloğu dosyanın üzerine yaz.");
+			if (al) { b.metin = disaridaki; b.konum = {}; }
+		}
+		b.disDosya = dosya;
+		await masa.baglantiYaz(dosya, b.metin);
+		bolumAc(D.bolum);
+		dalBloklariniYenile(D.bolum);
+		baglantiIzle();
+		kirlendi();
+		bildir("Dosyaya bağlandı. Değişiklikler iki yönlü aktarılacak.");
+	}
+
+	async function disAl() {
+		$("#bagla-menu").hidden = true;
+		const r = await masa.baglantiDosyasiAc();
+		if (!r) return;
+		const id = yeniId();
+		D.belge.diyaloglar[id] = { ad: r.dosya.split(/[\\/]/).pop().replace(/\.dialogue$/, ""), metin: r.metin, konum: {}, disDosya: r.dosya };
+		const fig = el("figure", { class: "dal-blok", "data-id": id, contenteditable: "false" });
+		kagit.append(fig, el("p", null, el("br")));
+		dalBlokCiz(fig);
+		bolumleriDoldur();
+		panelAc(true);
+		bolumAc(id);
+		anahatCiz();
+		baglantiIzle();
+		kirlendi();
+		bildir("Diyalog belgenin sonuna eklendi ve dosyaya bağlandı.");
+	}
+
+	function disKopar() {
+		$("#bagla-menu").hidden = true;
+		const b = D.belge.diyaloglar[D.bolum];
+		if (!b) return;
+		b.disDosya = null;
+		baglantiDugmesi(); baglantiIzle(); dalBloklariniYenile(D.bolum); kirlendi();
+		bildir("Bağlantı kaldırıldı. Dosya silinmedi.");
+	}
+
+	masa.baglantiDegisince((dosya, metin) => {
+		if (!D.belge) return;
+		for (const [id, b] of Object.entries(D.belge.diyaloglar)) {
+			if (b.disDosya !== dosya || b.metin === metin) continue;
+			b.metin = metin;
+			if (D.bolum === id) bolumAc(id, false);
+			dalBloklariniYenile(id);
+			kirlendi();
+			bildir(`“${b.ad}” dosyada değişti; yeni hâli alındı.`);
+		}
+	});
+
+	// --- Olaylar ------------------------------------------------------------------------
+
+	function olaylar() {
+		$("#btn-sol").addEventListener("click", () => { $("#sol").hidden = !$("#sol").hidden; });
+		$("#btn-yeni").addEventListener("click", () => yeniBelge());
+		$("#ara").addEventListener("input", listeyiCiz);
+		$("#belge-adi").addEventListener("change", yenidenAdlandir);
+		$("#belge-adi").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); if (e.key === "Escape") { e.target.value = D.ad; e.target.blur(); } });
+		$("#btn-word").addEventListener("click", wordKaydet);
+		$("#btn-pdf").addEventListener("click", pdfKaydet);
+		$("#btn-word-ac").addEventListener("click", wordAc);
+		$("#btn-farkli").addEventListener("click", farkliKaydet);
+		$("#btn-ac").addEventListener("click", () => dosyaAc());
+		masa.dosyaAcIstendi((d) => dosyaAc(d));
+		$("#btn-ayarlar").addEventListener("click", ayarlariGoster);
+		for (const id of ["#kurulum-dil", "#ayar-dil"]) {
+			const sec = $(id);
+			for (const d of masa.dil.diller) sec.append(el("option", { value: d.kod }, d.ad));
+			sec.value = Dil.kod();
+			sec.addEventListener("change", async () => { await kaydet(); bildir(t("Dil değişti. Uygulama yeniden yükleniyor…")); masa.dilAyarla(sec.value); });
+		}
+		$("#btn-diyalog-ayar").addEventListener("click", diyalogAyariGoster);
+		$("#btn-tema").addEventListener("click", () => {
+			const yeni = document.documentElement.dataset.tema === "karanlik" ? "aydinlik" : "karanlik";
+			document.documentElement.dataset.tema = yeni;
+			localStorage.setItem("tema", yeni);
+			dalBloklariniYenile();
+		});
+		$("#btn-ayar-kapat").addEventListener("click", () => $("#ayarlar").close());
+		$("#btn-dallar").addEventListener("click", () => panelAc($("#sag").hidden));
+		$("#btn-diyalog").addEventListener("click", diyalogEkle);
+		$("#btn-ayrac").addEventListener("click", () => komut("insertHorizontalRule"));
+		$("#bolum-sec").addEventListener("change", (e) => bolumAc(e.target.value));
+		$("#btn-bolum-ad").addEventListener("click", () => {
+			const b = D.belge && D.belge.diyaloglar[D.bolum];
+			if (!b) return;
+			const ad = prompt("Diyaloğun adı:", b.ad);
+			if (!ad) return;
+			b.ad = ad.trim();
+			bolumleriDoldur(); dalBloklariniYenile(D.bolum); anahatCiz(); kirlendi();
+		});
+		$("#btn-kagitta-goster").addEventListener("click", () => { const f = kagit.querySelector(`figure.dal-blok[data-id="${D.bolum}"]`); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); });
+		$("#btn-bagla").addEventListener("click", (e) => { e.stopPropagation(); baglantiDugmesi(); $("#bagla-menu").hidden = !$("#bagla-menu").hidden; });
+		document.addEventListener("click", (e) => { if (!e.target.closest(".disDosya")) $("#bagla-menu").hidden = true; });
+		$("#btn-bagla-dosya").addEventListener("click", disBagla);
+		$("#btn-bagla-al").addEventListener("click", disAl);
+		$("#btn-bagla-kopar").addEventListener("click", disKopar);
+
+		// Biçim çubuğu
+		document.querySelectorAll("#bicim [data-komut]").forEach((b) => {
+			b.addEventListener("mousedown", (e) => e.preventDefault()); // seçim kaybolmasın
+			b.addEventListener("click", () => komut(b.dataset.komut));
+		});
+		$("#paragraf").addEventListener("change", (e) => komut("formatBlock", e.target.value));
+		const bs = $("#boyut");
+		for (const b of BOYUTLAR) bs.append(el("option", { value: b }, String(b)));
+		bs.value = String(VARSAYILAN_BOYUT);
+		bs.addEventListener("change", () => boyutVer(bs.value));
+		const yt = $("#yazi-tipi");
+		yt.addEventListener("focus", () => { if (!yaziTipleriTam) yaziTipleriniYukle(); });
+		yt.value = VARSAYILAN_FONT;
+		yt.addEventListener("change", () => fontVer(yt.value));
+		yt.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); fontVer(yt.value); } });
+		// Seçimi yazı tipi kutusuna geçerken kaybetme
+		let kayitliSecim = null;
+		kagit.addEventListener("blur", () => { const s = getSelection(); if (s.rangeCount) kayitliSecim = s.getRangeAt(0).cloneRange(); });
+		const secimiGeriAl = () => { if (kayitliSecim) { const s = getSelection(); s.removeAllRanges(); s.addRange(kayitliSecim); } };
+		const eskiFont = fontVer, eskiBoyut = boyutVer;
+		fontVer = (a) => { secimiGeriAl(); eskiFont(a); };
+		boyutVer = (p) => { secimiGeriAl(); eskiBoyut(p); };
+		const renk = $("#renk");
+		renk.addEventListener("input", () => { renk.parentElement.style.setProperty("--secili-renk", renk.value); secimiGeriAl(); komut("foreColor", renk.value); });
+
+		// Kâğıt
+		kagit.addEventListener("input", () => { kirlendi(); anahatCizGecikmeli(); });
+		document.addEventListener("selectionchange", durumuGuncelle);
+		kagit.addEventListener("click", (e) => {
+			const f = e.target.closest("figure.dal-blok");
+			if (!f) return;
+			panelAc(true);
+			bolumAc(f.dataset.id, false);
+			const satir = e.target.closest(".dal-satir");
+			if (satir && satir.dataset.dugum) panel.sec(satir.dataset.dugum);
+		});
+		kagit.addEventListener("paste", (e) => {
+			const html = e.clipboardData.getData("text/html");
+			if (!html) return;
+			e.preventDefault();
+			document.execCommand("insertHTML", false, temizHtml(html));
+		});
+		// Bir diyalog bloğu kâğıttan silinirse (seçip sil), diyaloğu da kaldır
+		new MutationObserver(() => {
+			if (!D.belge) return;
+			const kagittakiler = new Set([...kagit.querySelectorAll("figure.dal-blok")].map((f) => f.dataset.id));
+			let degisti = false;
+			for (const id of Object.keys(D.belge.diyaloglar)) {
+				if (!kagittakiler.has(id)) { (D.silinenler = D.silinenler || {})[id] = D.belge.diyaloglar[id]; delete D.belge.diyaloglar[id]; degisti = true; }
+			}
+			for (const id of kagittakiler) {
+				if (!D.belge.diyaloglar[id] && D.silinenler && D.silinenler[id]) { D.belge.diyaloglar[id] = D.silinenler[id]; dalBloklariniYenile(id); degisti = true; } // geri alındı (Ctrl+Z)
+			}
+			if (degisti) {
+				bolumleriDoldur(); anahatCiz(); baglantiIzle();
+				if (D.bolum && !D.belge.diyaloglar[D.bolum]) { D.bolum = null; const ilk = kagitSirasi()[0]; if (ilk) bolumAc(ilk, false); else panel.bos(); }
+			}
+		}).observe(kagit, { childList: true, subtree: false });
+
+		// Kısayollar
+		document.addEventListener("keydown", (e) => {
+			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); kaydet(true); }
+			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); panelAc($("#sag").hidden); }
+		});
+
+		// Sağ panel genişliği
+		const tut = document.querySelector(".sag-tutamak");
+		tut.addEventListener("pointerdown", (e) => {
+			e.preventDefault();
+			const h = (m) => { const g = Math.min(innerWidth * 0.75, Math.max(380, innerWidth - m.clientX)); document.documentElement.style.setProperty("--sag-genislik", g + "px"); };
+			const bit = () => { removeEventListener("pointermove", h); removeEventListener("pointerup", bit); localStorage.setItem("sag-genislik", getComputedStyle(document.documentElement).getPropertyValue("--sag-genislik")); panel.cizgiler(); };
+			addEventListener("pointermove", h); addEventListener("pointerup", bit);
+		});
+		const g = localStorage.getItem("sag-genislik");
+		if (g) document.documentElement.style.setProperty("--sag-genislik", g);
+
+		masa.kapanmadanOnce(async () => { await kaydet(); masa.kapat(); });
+		addEventListener("blur", () => kaydet());
+	}
+
+	let anahatZaman = 0;
+	function anahatCizGecikmeli() { clearTimeout(anahatZaman); anahatZaman = setTimeout(anahatCiz, 400); }
+
+	async function baslat() {
+		olaylar();
+		await kurulumuGoster();
+		yaziTipleriniYukle();
+		await listeyiYenile();
+		const baslangic = await masa.baslangicDosyasi();
+		if (baslangic) await dosyaAc(baslangic);
+		else if (liste.length) await ac(liste[0].ad);
+		else {
+			await yeniBelge(t("İlk hikâyem"));
+			kagit.innerHTML = Dil.kod() !== "tr" ? t("İlk hikâyem (giriş)") : "<h1>İlk hikâyem</h1><p>Buraya yazmaya başla. Bir konuşmanın dallanmasını istediğin yerde üstteki <b>+ Diyalog</b>'a bas: dalları sağdaki panelde kurarsın, kâğıtta da iç içe görünür.</p><p><br></p>";
+			anahatCiz();
+			kirlendi();
+		}
+		panelAc(localStorage.getItem("panel-acik") === "1");
+	}
+
+	window.Masa = { D, panel, ac, kaydet, farkliKaydet, dosyaAc, diyalogEkle, panelAc, bolumAc, bloklar, yeniBelge, listeyiYenile };
+	baslat().catch((e) => bildir("Başlatılamadı: " + e.message, true));
+})();

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+	<!-- Wordbough: bir gövde, iki dal; dal uçlarında konuşma yaprakları -->
+	<path d="M16 30 V19 C16 14 11 13 8.5 10.5 M16 19 C16 14 21 13 23.5 10.5" fill="none" stroke="#9d92c4" stroke-width="2.6" stroke-linecap="round"/>
+	<path d="M3 3.5 h10 a2.5 2.5 0 0 1 2.5 2.5 v2.5 a2.5 2.5 0 0 1 -2.5 2.5 h-4 l-3 2.6 v-2.6 h-3 a2.5 2.5 0 0 1 -2.5 -2.5 v-2.5 a2.5 2.5 0 0 1 2.5 -2.5 z" fill="#8b5cf6"/>
+	<path d="M29 3.5 h-10 a2.5 2.5 0 0 0 -2.5 2.5 v2.5 a2.5 2.5 0 0 0 2.5 2.5 h4 l3 2.6 v-2.6 h3 a2.5 2.5 0 0 0 2.5 -2.5 v-2.5 a2.5 2.5 0 0 0 -2.5 -2.5 z" fill="#f06ba8"/>
+	<circle cx="16" cy="19" r="2.4" fill="#9d92c4"/>
+</svg>
