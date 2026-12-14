@@ -782,7 +782,7 @@
 		const html = `<!DOCTYPE html><html lang="tr" data-tema="aydinlik"><head><meta charset="utf-8"><title>${D.ad.replace(/[<&]/g, "")}</title><style>${stil}
 			@page { size: A4; margin: 25mm 25mm 25mm 25mm; }
 			html, body { background: #fff; overflow: visible; height: auto; display: block; }
-			#kagit { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
+			#kagit { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; background: #fff; color: #111; outline: none; }
 			.dal-blok { break-inside: auto; margin-left: 0; margin-right: 0; }
 			.dal-satir { break-inside: avoid; }
 			h1, h2, h3 { break-after: avoid; }

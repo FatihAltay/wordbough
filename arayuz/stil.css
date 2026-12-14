@@ -1,45 +1,50 @@
 /* Görünüş
- * Bir yazı masası: serin gri-mavi masa, üstünde beyaz bir kâğıt, mürekkep mavisi.
+ * Palet (iki temada da): #222831 · #393E46 · #948979 · #DFD0B8; ara tonlar bunların karışımı.
+ * Aydınlık tema: açık krem zemin, sıcak beyaz kâğıt, #222831 yazı, #393E46 vurgu.
  * Tek gösterişli öğe kâğıttaki diyalog ipliği; gerisi sessiz.
  */
 :root {
-	--masa: #dde2ea;
-	--masa-koyu: #cfd5e0;
-	--kagit: #ffffff;
-	--murekkep: #1c2333;
-	--kursun: #687186;
-	--cizgi: #c6cdd9;
-	--ince: #e6e9ef;
-	--mavi: #2f43a0;          /* mürekkep mavisi: seçili şeyler, ana düğmeler */
-	--mavi-acik: #e5e9f8;
-	--secenek: #c42a73;
-	--secenek-acik: #fbe6f0;
-	--kosul: #b8740a;
-	--kosul-acik: #fbf0dc;
-	--yesil: #2c7a5b;
-	--iplik-1: #8b7fd6;
-	--iplik-2: #e0609e;
-	--iplik-3: #e39b2b;
-	--iplik-4: #3e9c8f;
-	--iplik-5: #7a86a8;
-	--yuzey: #ffffff;
-	--yuzey-2: #f4f6f9;
-	--yuzey-3: #eef1f5;
-	--uzerinde: #e2e6ee;
-	--girdi: #f7f8fb;
-	--kagit-metin: #111111;
-	--alinti: #3d4455;
-	--tuval: #eceff5;
-	--tuval-nokta: #c3cad8;
-	--dugum-cizgi: #4b5470;
-	--dal-bg: #fff8fb;
-	--dal-cizgi: #e7d4df;
-	--secenek-koyu: #8d1d52;
-	--kosul-koyu: #7a4c00;
-	--golge: rgba(28,35,51,.12);
-	--ust: #1c2333;
-	--ust-yazi: #e9ecf3;
-	--ust-cizgi: #3a4258;
+	--k1: #222831;
+	--k2: #393E46;
+	--k3: #948979;
+	--k4: #DFD0B8;
+	--masa: color-mix(in srgb, var(--k4) 42%, #fff);
+	--masa-koyu: color-mix(in srgb, var(--k4) 55%, #fff);
+	--kagit: color-mix(in srgb, var(--k4) 6%, #fff);
+	--murekkep: var(--k1);
+	--kursun: color-mix(in srgb, var(--k3) 75%, var(--k1));
+	--cizgi: color-mix(in srgb, var(--k3) 45%, #fff);
+	--ince: color-mix(in srgb, var(--k4) 40%, #fff);
+	--mavi: var(--k2);          /* vurgu: seçili şeyler, ana düğmeler */
+	--mavi-acik: color-mix(in srgb, var(--k4) 45%, #fff);
+	--secenek: #a8456c;
+	--secenek-acik: color-mix(in srgb, #a8456c 12%, #fff);
+	--secenek-koyu: #7a2a4b;
+	--kosul: #9a6a1f;
+	--kosul-acik: color-mix(in srgb, #9a6a1f 12%, #fff);
+	--kosul-koyu: #6b4610;
+	--yesil: #4f7a57;
+	--iplik-1: var(--k3);
+	--iplik-2: #a8456c;
+	--iplik-3: #9a6a1f;
+	--iplik-4: #4f7a57;
+	--iplik-5: var(--k2);
+	--yuzey: color-mix(in srgb, var(--k4) 10%, #fff);
+	--yuzey-2: color-mix(in srgb, var(--k4) 25%, #fff);
+	--yuzey-3: color-mix(in srgb, var(--k4) 30%, #fff);
+	--uzerinde: color-mix(in srgb, var(--k4) 50%, #fff);
+	--girdi: color-mix(in srgb, var(--k4) 14%, #fff);
+	--kagit-metin: var(--k1);
+	--alinti: var(--k2);
+	--tuval: color-mix(in srgb, var(--k4) 32%, #fff);
+	--tuval-nokta: color-mix(in srgb, var(--k3) 55%, #fff);
+	--dugum-cizgi: var(--k2);
+	--dal-bg: color-mix(in srgb, var(--k4) 14%, #fff);
+	--dal-cizgi: color-mix(in srgb, var(--k3) 55%, #fff);
+	--golge: rgba(34,40,49,.12);
+	--ust: var(--k1);
+	--ust-yazi: var(--k4);
+	--ust-cizgi: var(--k2);
 	--arayuz: "Bahnschrift", "Segoe UI Variable Text", "Segoe UI", sans-serif;
 	--kagit-yazi: "Times New Roman", Times, serif;
 	color-scheme: light;
