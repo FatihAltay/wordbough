@@ -57,3 +57,17 @@ test(".dialogue: içeri alınan blokta do/%/set gibi ham satırlar da kayar", ()
 	C.girintiDegistir(b, 1, 1);
 	assert.equal(C.belgeYaz(b), "~ start\n\t- Yes\n\t\tdo x()\n\t\t% A: hi\n\t\tNathan: ok\n=> END\n");
 });
+
+test(".dialogue: $> hikaye.x += 1 (ve -=, *=, /=) değişken satırı sayılır ve aynen yazılır", () => {
+	for (const islem of ["+=", "-=", "*=", "/="]) {
+		const s = C.satirCozumle(`\t$> hikaye.para ${islem} 2`);
+		assert.equal(s.tur, "degisken", islem);
+		assert.equal(s.islem, islem);
+		assert.equal(s.deger, "2");
+		s.degisti = true;
+		assert.equal(C.satirUret(s), `\t$> hikaye.para ${islem} 2`);
+	}
+	const d = C.satirCozumle("$> hikaye.a = 1");
+	assert.equal(d.islem, undefined);
+	assert.equal(C.satirCozumle("$> hikaye.a == 1").tur, "ham");
+});

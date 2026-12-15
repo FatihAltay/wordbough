@@ -14,5 +14,6 @@
 		belgeTuru: "Wordbough belgesi",
 		logo: "logo.svg",                     // ortak/ klasöründe
 		depo: { sahip: "FatihAltay", ad: "wordbough" }, // GitHub: güncellemeler buradaki Releases'ten gelir
+		eposta: "fatihealtay@gmail.com",      // geri bildirimlerin gittiği adres
 	};
 });

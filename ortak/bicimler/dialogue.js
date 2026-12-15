@@ -45,8 +45,9 @@
 			const ifade = m[1].trim();
 			const onek = regexKacis(ayar.degisken_oneki || "hikaye");
 			let d;
-			if ((d = new RegExp("^" + onek + "\\.([A-Za-z_][A-Za-z_0-9]*)\\s*=(?!=)\\s*(.+)$").exec(ifade)))
-				return { tur: "degisken", ad: d[1], deger: d[2].trim(), onek: ayar.degisken_oneki || "hikaye" };
+			// "=" ya da artırma/azaltma: += -= *= /=
+			if ((d = new RegExp("^" + onek + "\\.([A-Za-z_][A-Za-z_0-9]*)\\s*([-+*/]?=)(?!=)\\s*(.+)$").exec(ifade)))
+				return Object.assign({ tur: "degisken", ad: d[1], deger: d[3].trim(), onek: ayar.degisken_oneki || "hikaye" }, d[2] !== "=" ? { islem: d[2] } : {});
 			if ((d = /^([A-Za-z_][A-Za-z_0-9]*)\((.*)\)$/.exec(ifade))) {
 				const arglar = C.argumanAyir(d[2]);
 				if (arglar) return { tur: "komut", ad: d[1], argumanlar: arglar };
@@ -85,7 +86,7 @@
 			case "kosul":
 				if (s.kosulTur === "else") return t + "else" + (s.ikiNokta || "");
 				return t + s.kosulTur + " " + (s.kosul || "true") + (s.ikiNokta || "");
-			case "degisken": return t + "$> " + (s.onek || "hikaye") + "." + (s.ad || "") + " = " + (s.deger || "true");
+			case "degisken": return t + "$> " + (s.onek || "hikaye") + "." + (s.ad || "") + " " + (s.islem || "=") + " " + (s.deger || "true");
 			case "komut": return t + "$> " + s.ad + "(" + (s.argumanlar || []).join(", ") + ")";
 			case "git": return t + "=> " + (s.hedef || "END");
 			case "ham": return s.hamMetin !== undefined ? t + s.hamMetin : t + String(s.ham || "").replace(/^[\t ]*/, ""); // girinti değişince ham satır da kayar

@@ -9,6 +9,15 @@
 (function () {
 	"use strict";
 	const C = window.DiyalogCekirdek;
+	const E = window.DugumEtiketleri;
+	/** Çeviri kimliği ([ID:…]) kutuda gösterilmez; yazı değişince olduğu yere (sona) geri eklenir. */
+	const KIMLIK_RE = /\s*\[ID:[^\]]*\]/g;
+	const kimlikAyir = (m) => {
+		m = m || "";
+		const hepsi = m.match(KIMLIK_RE) || [];
+		return { yazi: m.replace(KIMLIK_RE, ""), kimlik: hepsi.map((k) => " " + k.trim()).join("") };
+	};
+	const kimlikRozeti = (kimlik) => kimlik ? el("span", { class: "kimlik-rozet", title: t("Çeviri kimliği: {kimlik}", { kimlik: kimlik.trim() }) }, "ID") : "";
 
 	function el(etiket, oz, ...cocuk) {
 		const e = document.createElement(etiket);
@@ -91,6 +100,12 @@
 
 		metin() { return C.belgeYaz(this.belge); }
 
+		/** Dışarıdan (ör. bul/değiştir) satırları değiştirir; panelin geri al'ına girer. */
+		satirlariDegistir(fn) {
+			if (!this.belge) return;
+			this.anlikVe(() => fn(this.belge));
+		}
+
 		anlik() {
 			const m = this.metin();
 			if (this.geri[this.geri.length - 1] !== m) this.geri.push(m);
@@ -130,11 +145,15 @@
 
 		dugumYap(n) {
 			const ad = n.ad || "";
-			const e = el("div", { class: "dugum" + (this.secili === ad ? " secili" : "") + (n.gelen === 0 && n.ad ? " baslangic" : ""), "data-ad": ad });
+			const bilgi = n.ad ? E.oku(this.belge, n.bas) : { etiket: "", not: "" };
+			const e = el("div", { class: "dugum" + (this.secili === ad ? " secili" : "") + (n.gelen === 0 && n.ad ? " baslangic" : "") + (bilgi.etiket ? " etiketli" : ""), "data-ad": ad,
+				style: bilgi.etiket ? `--etiket-renk:${E.renk(bilgi.etiket)}` : null });
 			e.append(el("div", { class: "giris" }));
 			const bas = el("div", { class: "d-baslik", title: "Sürükleyerek taşı" },
 				n.gelen === 0 && n.ad ? el("span", { class: "rozet" }, "Başlangıç") : "",
 				el("span", { class: "ad" }, n.ad || "(adsız)"),
+				bilgi.etiket ? el("span", { class: "etiket-rozet", title: "Etiket" }, el("span", null, bilgi.etiket)) : "",
+				bilgi.not ? el("span", { class: "not-rozet", title: bilgi.not }, "✎") : "",
 				this._uyariSayilari && this._uyariSayilari.get(ad) ? el("span", { class: "uyari-rozet", title: "Bu düğümde uyarı var" }, "⚠ " + this._uyariSayilari.get(ad)) : "",
 				n.ad ? el("button", { class: "mini", title: "Düğümü sil", onclick: (ev) => { ev.stopPropagation(); this.dugumSil(n.ad); } }, "×") : "");
 			e.append(bas);
@@ -520,6 +539,7 @@
 			adGirdi.addEventListener("change", () => this.yenidenAdlandir(n.ad, adGirdi.value));
 			kap.append(el("div", { class: "duzen-ust" }, el("span", { class: "etiket" }, "Düğüm"), adGirdi,
 				el("button", { class: "oynat", title: "Bu düğümden başlayarak konuşmayı dene", onclick: () => this.oynatBaslat(n.ad) }, "▶ Dene")));
+			if (n.ad) kap.append(this.etiketSatiri(n));
 			const liste = el("div", { class: "satirlar" });
 			const karakterler = this.o.karakterler();
 			const dl = el("datalist", { id: "dl-karakterler" }, ...karakterler.map((k) => el("option", { value: k })));
@@ -529,7 +549,7 @@
 			kap.append(dl, dlD, dlE);
 			for (let i = n.bas + (n.ad ? 1 : 0); i < n.son; i++) {
 				const s = L[i];
-				if (s.tur === "bos" || s.tur === "baslik") continue;
+				if (s.tur === "bos" || s.tur === "baslik" || E.etiketSatiriMi(this.belge, i)) continue;
 				liste.append(this.satirDuzen(s, i, n));
 			}
 			kap.append(liste);
@@ -550,6 +570,39 @@
 			if (this.oynat) this.oynatCiz();
 			else this.onizle(this.onizlenen);
 			kap.append(this.uyarilarCiz());
+		}
+
+		/** Satırın hemen üstü başlık ya da etiket/not satırıysa yukarı taşınamaz (etiketler başlığın altında kalmalı). */
+		ustuSabitMi(i) {
+			const L = this.belge.satirlar;
+			let k = i - 1;
+			while (k >= 0 && L[k].tur === "bos") k--;
+			if (k < 0 || L[k].tur === "baslik") return true;
+			// Başlığın hemen altındaki yorum öbeği (etiket/not satırları burada durur) bozulmasın
+			let j = k;
+			while (j >= 0 && L[j].tur === "yorum") j--;
+			return j < k && j >= 0 && L[j].tur === "baslik";
+		}
+
+		/** Düğümün etiketi (renkli) ve notu: başlığın altındaki "# @etiket:" / "# @not:" satırlarına yazılır. */
+		etiketSatiri(n) {
+			const bilgi = E.oku(this.belge, n.bas);
+			const yaz = (degerler) => {
+				const g = C.grafKur(this.belge).dugumler.find((x) => x.ad === n.ad);
+				if (g) this.anlikVe(() => E.yaz(C, this.belge, g.bas, degerler, this.ayar()));
+			};
+			const kullanilan = new Set(E.hazirlar().map((x) => x.ad));
+			for (const v of E.hepsi(this.belge).values()) if (v.etiket) kullanilan.add(v.etiket);
+			const dl = el("datalist", { id: "dl-etiketler" }, ...[...kullanilan].map((k) => el("option", { value: k })));
+			const etiket = el("input", { class: "etiket-girdi", list: "dl-etiketler", value: bilgi.etiket, placeholder: "Etiket", title: t("Etiket: hazır olanlardan biri ya da istediğin bir ad") });
+			etiket.addEventListener("change", () => yaz({ etiket: etiket.value }));
+			const not = el("input", { class: "not-girdi", value: bilgi.not, placeholder: "Not (oyunda görünmez)" });
+			not.addEventListener("change", () => yaz({ not: not.value }));
+			const nokta = el("span", { class: "etiket-nokta", style: bilgi.etiket ? `background:${E.renk(bilgi.etiket)}` : null });
+			const hizli = el("span", { class: "etiket-hizli" }, ...E.hazirlar().map((h) =>
+				el("button", { class: "mini" + (bilgi.etiket === h.ad ? " secili" : ""), style: `--etiket-renk:${h.renk}`, title: h.ad,
+					onclick: () => yaz({ etiket: bilgi.etiket === h.ad ? "" : h.ad }) }, h.ad)));
+			return el("div", { class: "etiket-satiri" }, dl, nokta, etiket, hizli, not);
 		}
 
 		satirDuzen(s, i, n) {
@@ -578,13 +631,14 @@
 				ifd.title = "Yüz ifadesi (portre)";
 				ifd.disabled = s.tur !== "konusma";
 				ifd.addEventListener("change", () => { this.anlik(); C.satirGuncelle(s, { ifade: ifd.value }); this.ciz(); this.degisti(); this.onizle(i); });
-				const m = metinKutusu(s.metin, s.tur === "konusma" ? "Ne diyor?" : "Anlatıcı ne diyor?", (v) => { guncelle({ metin: v }); this.onizle(i); });
+				const { yazi: gorunen, kimlik } = kimlikAyir(s.metin);
+				const m = metinKutusu(gorunen, s.tur === "konusma" ? "Ne diyor?" : "Anlatıcı ne diyor?", (v) => { guncelle({ metin: v + kimlik }); this.onizle(i); });
 				m.addEventListener("focus", () => this.onizle(i));
-				sat.append(kim, ifd, m);
+				sat.append(kim, ifd, m, kimlikRozeti(kimlik));
 			} else if (s.tur === "secenek") {
 				const atla = C.satirIciAtlamalar(s.metin)[0];
-				const yazi = s.metin.replace(/\s*=><? [^\[\]]*?\s*(?=$|\[)/, "");
-				sat.append(el("span", { class: "rozet-secenek" }, "Seçenek"), metinKutusu(yazi, "Oyuncunun seçeceği cevap", (v) => guncelle({ metin: v + (atla ? " => " + atla : "") })),
+				const { yazi, kimlik } = kimlikAyir(s.metin.replace(/\s*=><? [^\[\]]*?\s*(?=$|\[)/, ""));
+				sat.append(el("span", { class: "rozet-secenek" }, "Seçenek"), metinKutusu(yazi, "Oyuncunun seçeceği cevap", (v) => guncelle({ metin: v + kimlik + (atla ? " => " + atla : "") })), kimlikRozeti(kimlik),
 					el("span", { class: "hedef-yazi" }, atla ? "→ " + atla : ""));
 			} else if (s.tur === "kosul") {
 				if (s.kosulTur === "else") sat.append(el("span", { class: "rozet-kosul" }, "Değilse"));
@@ -594,6 +648,15 @@
 				const ad = el("input", { class: "degisken-adi", list: "dl-degiskenler", value: s.ad, placeholder: "degisken_adi", title: "Hikâye değişkeninin adı" });
 				ad.addEventListener("input", () => guncelle({ ad: ad.value }));
 				ad.addEventListener("change", () => { const temiz = C.dosyaAdi(ad.value).replace(/[^A-Za-z0-9_]/g, "_"); if (temiz !== ad.value) { ad.value = temiz; guncelle({ ad: temiz }); } });
+				const islem = this.secim([["=", "="], ["+=", "+="], ["-=", "−="], ["*=", "×="], ["/=", "÷="]], s.islem || "=");
+				islem.classList.add("islem-sec");
+				islem.title = t("Atama: = yeni değer; += ekle; −= çıkar; ×= çarp; ÷= böl");
+				islem.addEventListener("change", () => {
+					// += true anlamsız (oyun reddeder): hesaplı işlemde doğru/yanlış değeri 1 olur
+					const yeniAlan = { islem: islem.value === "=" ? undefined : islem.value };
+					if (yeniAlan.islem && (s.deger === "true" || s.deger === "false")) yeniAlan.deger = "1";
+					guncelle(yeniAlan, !!yeniAlan.deger);
+				});
 				const bilinen = s.deger === "true" || s.deger === "false";
 				const sel = this.secim([["true", "doğru"], ["false", "yanlış"], ["__baska", "başka…"]], bilinen ? s.deger : "__baska");
 				const baska = el("input", { class: "kisa", value: bilinen ? "" : s.deger, placeholder: "ör. 3" });
@@ -601,9 +664,10 @@
 				baska.addEventListener("input", () => guncelle({ deger: baska.value || "0" }));
 				sel.addEventListener("change", () => {
 					if (sel.value === "__baska") { baska.hidden = false; baska.focus(); guncelle({ deger: baska.value || "0" }); }
+					else if (s.islem) { baska.hidden = true; guncelle({ deger: sel.value, islem: undefined }, true); }
 					else { baska.hidden = true; guncelle({ deger: sel.value }); }
 				});
-				sat.append(el("span", { class: "rozet-degisken", title: "Oyun bunu hatırlar" }, "Değişken"), el("span", { class: "onek" }, onek + "."), ad, el("span", { class: "onek" }, "="), sel, baska);
+				sat.append(el("span", { class: "rozet-degisken", title: "Oyun bunu hatırlar" }, "Değişken"), el("span", { class: "onek" }, onek + "."), ad, islem, sel, baska);
 			} else if (s.tur === "komut") {
 				this.komutAlanlari(sat, s, guncelle);
 			} else if (s.tur === "git") {
@@ -622,7 +686,7 @@
 			}
 			if (s.tur === "konusma" || s.tur === "anlatici" || s.tur === "yorum" || s.tur === "ham" || s.tur === "degisken" || s.tur === "komut") {
 				sat.append(el("span", { class: "satir-dugme" },
-					el("button", { class: "mini", title: "Yukarı", onclick: () => this.anlikVe(() => C.blokTasi(this.belge, i, -1)) }, "↑"),
+					el("button", { class: "mini", title: "Yukarı", disabled: this.ustuSabitMi(i), onclick: () => { if (!this.ustuSabitMi(i)) this.anlikVe(() => C.blokTasi(this.belge, i, -1)); } }, "↑"),
 					el("button", { class: "mini", title: "Aşağı", onclick: () => this.anlikVe(() => C.blokTasi(this.belge, i, +1)) }, "↓"),
 					el("button", { class: "mini", title: "Sil", onclick: () => this.anlikVe(() => C.blokSil(this.belge, i)) }, "×")));
 			}
@@ -736,7 +800,8 @@
 			}
 			if (g.secenekler && g.secenekler.length) {
 				const sk = el("div", { class: "oyun-secenekler" + (portreVar ? "" : " portresiz") });
-				g.secenekler.forEach((x, n) => sk.append(el("div", { class: n === 0 ? "secili" : "", onclick: x.tikla, title: "Seç" }, x.yazi || "…")));
+				const ilk = Math.max(0, g.secenekler.findIndex((x) => !x.kapali));
+				g.secenekler.forEach((x, n) => sk.append(el("div", { class: (n === ilk ? "secili" : "") + (x.kapali ? " kapali" : ""), onclick: x.tikla, title: "Seç" }, x.yazi || "…")));
 				sahne.append(sk);
 			}
 			new ResizeObserver(() => { sahne.style.transform = `scale(${kap.clientWidth / 640})`; }).observe(kap);
@@ -804,8 +869,173 @@
 		// --- Dene: konuşmayı sohbet gibi oyna -----------------------------------------
 
 		oynatBaslat(ad) {
-			this.oynat = { gecmis: [], simdiki: ad, adim: 0, kip: this._kip || "oyun" };
+			this.oynat = { gecmis: [], simdiki: ad, adim: 0, kip: this._kip || "oyun", deg: this.ilkDegerler(), islev: {}, degisen: new Set(), degAcik: this._degAcik !== false };
+			this.dugumEtkisi(ad);
 			this.oynatCiz();
+		}
+
+		// --- Dene: değişkenler ---------------------------------------------------------
+
+		/** Belgedeki bütün hikâye değişkenleri, ilk atamalarının türüne göre başlangıç değeriyle. */
+		ilkDegerler() {
+			const ayar = this.ayar(), d = {};
+			for (const s of this.belge.satirlar) {
+				if (s.tur === "degisken" && !(s.ad in d)) {
+					const v = String(s.deger || "").trim();
+					d[s.ad] = /^-?\d/.test(v) ? 0 : /^["']/.test(v) ? "" : false;
+				}
+			}
+			for (const s of this.belge.satirlar)
+				for (const ad of C.degiskenleriBul([s.kosul, s.metin, s.deger].filter(Boolean).join(" "), ayar)) if (!(ad in d)) d[ad] = false;
+			return d;
+		}
+
+		/** İfadeyi Dene'nin o anki değerleriyle hesaplar. Bilinmeyen bir şey varsa { bilinmiyor: true }. */
+		degHesapla(ifade) {
+			const o = this.oynat, onek = (this.ayar().degisken_oneki || "hikaye") + ".";
+			try {
+				const deger = C.ifadeHesapla(ifade, (ad) => {
+					if (ad.startsWith(onek)) { const k = ad.slice(onek.length); return k in o.deg ? o.deg[k] : false; }
+					throw new Error("bilinmiyor");
+				}, (ad, arglar, ham) => {
+					if (ad === "esya_var") return !!o.islev[ham];
+					if (ham in o.islev) return o.islev[ham];
+					o.islev[ham] = false;
+					return false;
+				});
+				return { deger };
+			} catch (e) { return { bilinmiyor: true }; }
+		}
+
+		/** Tek satırın etkisi: atama ya da eşya komutu. */
+		satirEtkisi(s) {
+			const o = this.oynat;
+			if (s.tur === "degisken") {
+				const r = this.degHesapla(s.deger);
+				if (r.bilinmiyor) return;
+				let v = r.deger;
+				if (s.islem) {
+					// += -= *= /=: eski değerle; eski değer yoksa (ya da sayı değilse) 0
+					const eski = typeof o.deg[s.ad] === "number" ? o.deg[s.ad] : (typeof o.deg[s.ad] === "string" && s.islem === "+=" ? o.deg[s.ad] : 0);
+					if (s.islem === "/=" && !v) return; // sıfıra bölme: oyunda da hata olur, değeri bozma
+					v = s.islem === "+=" ? eski + v : s.islem === "-=" ? eski - v : s.islem === "*=" ? eski * v : s.islem === "/=" ? eski / v : v;
+				}
+				o.deg[s.ad] = v; o.degisen.add(s.ad);
+			} else if (s.tur === "komut" && (s.ad === "esya_ver" || s.ad === "esya_al") && s.argumanlar[0] !== undefined) {
+				const k = `esya_var(${C.tirnakla(C.degerOku(s.argumanlar[0]))})`;
+				o.islev[k] = s.ad === "esya_ver";
+				o.degisen.add(k);
+			}
+		}
+
+		/** [bas, son) aralığında en dıştaki hizanın girintisi. */
+		enDisHiza(bas, son) {
+			const L = this.belge.satirlar;
+			let g = Infinity;
+			for (let i = bas; i < son; i++) if (L[i].tur !== "bos" && L[i].tur !== "baslik" && L[i].tur !== "yorum") g = Math.min(g, L[i].girinti);
+			return g;
+		}
+
+		/**
+		 * Bloğun etkilerini sırayla uygular: en dış hizadaki atamalar, ve koşul zincirlerinde tutan dalın içindekiler.
+		 * Düğümün çıkışı olan zincirler (atlamanın olduğu) burada atlanır; onlar çıkış seçilince uygulanır.
+		 * Seçeneklerin içi de seçilince uygulanır.
+		 */
+		blokEtkisi(bas, son, cikisSatirlari) {
+			const L = this.belge.satirlar, b = this.belge;
+			const g = this.enDisHiza(bas, son);
+			if (g === Infinity) return;
+			for (let i = bas; i < son; i++) {
+				const s = L[i];
+				if (s.girinti !== g || s.tur === "baslik") continue;
+				if (s.tur === "kosul" && s.kosulTur === "if") {
+					const zincir = [i];
+					let k = C.blokSonu(b, i);
+					for (;;) {
+						while (k < son && (L[k].tur === "bos" || L[k].tur === "yorum")) k++;
+						if (k < son && L[k].tur === "kosul" && L[k].girinti === g && L[k].kosulTur !== "if") { zincir.push(k); k = C.blokSonu(b, k); }
+						else break;
+					}
+					i = k - 1;
+					if (cikisSatirlari && zincir.some((z) => cikisSatirlari.has(z))) continue;
+					for (const z of zincir) {
+						const kz = L[z];
+						let tutuyor = true;
+						if (kz.kosulTur !== "else") {
+							const r = this.degHesapla(kz.kosul);
+							if (r.bilinmiyor) break; // bilinmiyorsa hiçbir dalı uygulama
+							tutuyor = !!r.deger;
+						}
+						if (tutuyor) { this.blokEtkisi(z + 1, C.blokSonu(b, z)); break; }
+					}
+					continue;
+				}
+				this.satirEtkisi(s);
+			}
+		}
+
+		/** Düğüme girerken: düğümün gövdesindeki etkiler (çıkışlardakiler hariç). */
+		dugumEtkisi(ad) {
+			const n = ad && C.grafKur(this.belge).adlar.get(ad);
+			if (!n) return;
+			this.blokEtkisi(n.bas, n.son, new Set(n.portlar.map((p) => p.satir).filter((x) => x !== undefined)));
+		}
+
+		/** Bir çıkıştan geçince: çıkışın kendi bloğundaki atamalar, sonra yeni düğümünkiler. */
+		cikistanGec(p) {
+			const o = this.oynat;
+			o.degisen = new Set();
+			if (p.satir !== undefined && this.belge.satirlar[p.satir]) this.blokEtkisi(p.satir + 1, C.blokSonu(this.belge, p.satir));
+			o.gecmis.push({ ad: o.simdiki, secim: this.portYazisi(p) });
+			o.simdiki = p.hedef === "END" || p.hedef === "END!" ? null : p.hedef;
+			o.adim = 0;
+			this.dugumEtkisi(o.simdiki);
+			this.oynatCiz();
+		}
+
+		/** Her çıkış için: tutuyor mu (true/false), bilinmiyor mu (null). Koşul zincirinde ilk tutan seçilir. */
+		cikisDurumlari(n) {
+			const sonuc = new Map();
+			let zincirTuttu = false;
+			for (const p of n.portlar) {
+				if (p.tur === "kosul" || p.tur === "degilse_yok") {
+					if (p.kosulTur === "if") zincirTuttu = false;
+					if (p.tur === "degilse_yok" || p.kosulTur === "else") { sonuc.set(p, zincirTuttu === null ? null : !zincirTuttu); continue; }
+					if (zincirTuttu === true) { sonuc.set(p, false); continue; }
+					const r = this.degHesapla(p.etiket);
+					if (r.bilinmiyor) { sonuc.set(p, null); zincirTuttu = null; }
+					else { sonuc.set(p, !!r.deger); if (r.deger) zincirTuttu = true; }
+				} else if (p.tur === "secenek") {
+					const m = /\[if\s+(.*?)\s*\/?\]/.exec(p.etiket || "");
+					if (!m) { sonuc.set(p, true); continue; }
+					const r = this.degHesapla(m[1]);
+					sonuc.set(p, r.bilinmiyor ? null : !!r.deger);
+				} else sonuc.set(p, true);
+			}
+			return sonuc;
+		}
+
+		/** Oynatırken değişkenleri gösteren ve elle değiştirmeye izin veren kutu. */
+		degiskenPaneli() {
+			const o = this.oynat;
+			const adlar = Object.keys(o.deg).sort(), islevler = Object.keys(o.islev).sort();
+			const kap = el("details", { class: "deg-paneli", open: o.degAcik ? true : null });
+			kap.addEventListener("toggle", () => { o.degAcik = this._degAcik = kap.open; });
+			kap.append(el("summary", null, t("Değişkenler ({sayi})", { sayi: adlar.length + islevler.length })));
+			if (!adlar.length && !islevler.length) { kap.append(el("div", { class: "deg-bos" }, "Bu belgede değişken yok.")); return kap; }
+			const tablo = el("div", { class: "deg-liste" });
+			const satir = (ad, deger, yaz) => {
+				let girdi;
+				if (typeof deger === "boolean") girdi = el("input", { type: "checkbox", checked: deger ? true : null, onchange: (e) => yaz(e.target.checked) });
+				else if (typeof deger === "number") girdi = el("input", { type: "number", value: String(deger), onchange: (e) => yaz(parseFloat(e.target.value) || 0) });
+				else girdi = el("input", { type: "text", value: String(deger), onchange: (e) => yaz(e.target.value) });
+				tablo.append(el("label", { class: "deg-satir" + (o.degisen.has(ad) ? " degisti" : ""), title: o.degisen.has(ad) ? "Son adımda değişti" : "" },
+					el("span", { class: "deg-ad" }, ad), girdi));
+			};
+			for (const ad of adlar) satir(ad, o.deg[ad], (v) => { o.deg[ad] = v; o.degisen = new Set(); this.oynatCiz(); });
+			for (const ad of islevler) satir(ad, o.islev[ad], (v) => { o.islev[ad] = v; o.degisen = new Set(); this.oynatCiz(); });
+			kap.append(tablo, el("button", { class: "mini", onclick: () => { o.deg = this.ilkDegerler(); o.islev = {}; o.degisen = new Set(); this.oynatCiz(); } }, "Sıfırla"));
+			return kap;
 		}
 
 		oynatCiz() {
@@ -859,15 +1089,25 @@
 					if (!n.portlar.length) gorunum.not = "Konuşma bitti";
 				}
 			}
-			kap.append(el("div", { class: "oynat-ust" }, el("span", null, "Dene"), this.kipDugmeleri()), this.sahne(gorunum));
+			kap.append(el("div", { class: "oynat-ust" }, el("span", null, "Dene"), this.kipDugmeleri()), this.sahne(gorunum), this.degiskenPaneli());
+		}
+
+		cikisYazisi(p, durum) {
+			let yazi = this.portYazisi(p);
+			if (p.hedef === "END" || p.hedef === "END!") yazi = t("{yazi} (biter)", { yazi });
+			if (durum === false) yazi += " " + t("(tutmuyor)");
+			else if (durum === null) yazi += " (?)";
+			else if (p.tur === "kosul" || p.tur === "degilse_yok") yazi = "✓ " + yazi;
+			return yazi;
 		}
 
 		cikisSecimleri(n) {
-			const o = this.oynat;
 			// Tek "Sonra" çıkışı: seçenek göstermeden devam et
+			const durum = this.cikisDurumlari(n);
 			return n.portlar.map((p) => ({
-				yazi: p.hedef === "END" || p.hedef === "END!" ? t("{yazi} (biter)", { yazi: this.portYazisi(p) }) : this.portYazisi(p),
-				tikla: () => { o.gecmis.push({ ad: o.simdiki, secim: this.portYazisi(p) }); o.simdiki = p.hedef === "END" || p.hedef === "END!" ? null : p.hedef; o.adim = 0; this.oynatCiz(); },
+				yazi: this.cikisYazisi(p, durum.get(p)),
+				kapali: durum.get(p) === false, tutuyor: durum.get(p) === true && (p.tur === "kosul" || p.tur === "degilse_yok"),
+				tikla: () => this.cikistanGec(p),
 			}));
 		}
 
@@ -891,15 +1131,9 @@
 			for (const adim of o.gecmis) { dugumuYaz(adim.ad); kutu.append(el("div", { class: "secim-yapildi" }, adim.secim)); }
 			const n = o.simdiki ? dugumuYaz(o.simdiki) : null;
 			const secimler = el("div", { class: "secimler" });
-			if (n) {
-				for (const p of n.portlar) {
-					const yazi = this.portYazisi(p);
-					if (p.hedef === "END" || p.hedef === "END!") secimler.append(el("button", { onclick: () => { o.gecmis.push({ ad: o.simdiki, secim: yazi }); o.simdiki = null; o.adim = 0; this.oynatCiz(); } }, t("{yazi} (biter)", { yazi })));
-					else secimler.append(el("button", { onclick: () => { o.gecmis.push({ ad: o.simdiki, secim: yazi }); o.simdiki = p.hedef; o.adim = 0; this.oynatCiz(); } }, yazi));
-				}
-			}
+			if (n) for (const x of this.cikisSecimleri(n)) secimler.append(el("button", { class: (x.kapali ? "kapali" : "") + (x.tutuyor ? " tutuyor" : ""), onclick: x.tikla }, x.yazi));
 			if (!o.simdiki) kutu.append(el("div", { class: "sohbet-son" }, "Konuşma bitti"));
-			kap.append(el("div", { class: "oynat-ust" }, el("span", null, "Dene"), this.kipDugmeleri()), kutu, secimler);
+			kap.append(el("div", { class: "oynat-ust" }, el("span", null, "Dene"), this.kipDugmeleri()), kutu, secimler, this.degiskenPaneli());
 			kutu.scrollTop = kutu.scrollHeight;
 		}
 	}

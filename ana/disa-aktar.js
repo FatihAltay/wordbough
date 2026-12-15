@@ -105,4 +105,30 @@ async function docxYap(bloklar, ayarlar = {}) {
 	return Packer.toBuffer(doc);
 }
 
-module.exports = { docxYap };
+/**
+ * Seslendirme senaryosu: her karakter ayrı bir bölüm, her replik numaralı, kimliği ve ses dosyasının adıyla.
+ * gruplar: [{ karakter, satirlar: [{ sira, kimlik, metin, ifade, diyalog, dugum, dosya }] }]
+ */
+async function seslendirmeDocx(baslik, gruplar, yazilar = {}) {
+	const y = (k, v) => yazilar[k] || v;
+	const cocuklar = [new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun({ text: baslik, bold: true, size: 40 })] })];
+	for (const g of gruplar) {
+		cocuklar.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: cocuklar.length > 1, children: [new TextRun({ text: g.karakter + " (" + g.satirlar.length + ")", bold: true, size: 32 })] }));
+		for (const s of g.satirlar) {
+			cocuklar.push(new Paragraph({
+				spacing: { before: 200, after: 40 }, keepNext: true,
+				children: [new TextRun({ text: s.sira + ".  ", bold: true }), new TextRun({ text: s.metin, size: 26 })],
+			}));
+			const bilgi = [s.ifade ? y("ifade", "İfade") + ": " + s.ifade : "", s.diyalog + " › " + s.dugum, s.kimlik ? y("kimlik", "Kimlik") + ": " + s.kimlik : "", y("dosya", "Ses dosyası") + ": " + s.dosya].filter(Boolean).join("   ·   ");
+			cocuklar.push(new Paragraph({ indent: { left: 400 }, spacing: { after: 120 }, children: [new TextRun({ text: bilgi, color: "6B7385", size: 18 })] }));
+		}
+	}
+	const doc = new Document({
+		creator: require("../ortak/kimlik.js").ad,
+		styles: { default: { document: { run: { font: "Arial", size: 22 } } } },
+		sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1200, right: 1200, bottom: 1200, left: 1200 } } }, children: cocuklar }],
+	});
+	return Packer.toBuffer(doc);
+}
+
+module.exports = { docxYap, seslendirmeDocx };

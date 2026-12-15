@@ -20,6 +20,7 @@
 		return String(m || "")
 			.replace(/\[if [^\]]*\]/g, "")
 			.replace(/\[#[^\]]*\]/g, "")
+			.replace(/\[ID:[^\]]*\]/g, "") // çeviri kimliği: oyuncu görmez
 			.replace(/\[\/?[a-z_]+(=[^\]]*)?\]/gi, "")
 			.replace(/=><? [^\[]*$/, "")
 			.replace(/\\:/g, ":")

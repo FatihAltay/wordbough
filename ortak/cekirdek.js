@@ -266,7 +266,7 @@
 
 	/** Bir satırı başka bir türe çevirir (ör. konuşma → anlatıcı). */
 	function turDegistir(s, tur, alanlar) {
-		for (const k of ["ad", "ifade", "metin", "kosulTur", "kosul", "ikiNokta", "deger", "argumanlar", "hedef", "hamMetin"]) delete s[k];
+		for (const k of ["ad", "ifade", "metin", "kosulTur", "kosul", "ikiNokta", "deger", "islem", "argumanlar", "hedef", "hamMetin"]) delete s[k];
 		s.tur = tur;
 		return satirGuncelle(s, alanlar);
 	}
@@ -481,9 +481,65 @@
 			}
 			onceki = s;
 		});
+		ulasilabilirlikIncele(b, ayar, ekle);
 		const sira = { hata: 0, uyari: 1, bilgi: 2 };
 		uyarilar.sort((a, c) => a.satir - c.satir || sira[a.seviye] - sira[c.seviye]);
 		return uyarilar;
+	}
+
+	/**
+	 * Hiçbir yoldan varılamayan düğümler ve okunup hiç atanmayan değişkenler.
+	 * Başlangıç: ilk başlık (oyun konuşmayı oradan açar). Yalnız "bilgi" düzeyinde: oyun
+	 * başka bir başlığı doğrudan açabilir, değişken de başka bir diyalogda atanabilir.
+	 */
+	function ulasilabilirlikIncele(b, ayar, ekle) {
+		const L = b.satirlar;
+		const onekAdi = ayar.degisken_oneki || "hikaye";
+		// Düğümler
+		let graf;
+		try { graf = grafKur(b); } catch (_) { return; }
+		const adli = graf.dugumler.filter((n) => n.ad);
+		if (adli.length > 1) {
+			const ulasilan = new Set();
+			let dinamik = false;
+			const ilk = graf.dugumler[0];
+			const kuyruk = [ilk];
+			const hamAtlamalar = (n) => {
+				const h = [];
+				for (let i = n.bas; i < n.son; i++) if (L[i].tur === "ham") for (const m of String(L[i].ham).matchAll(/=><?\s+([A-Za-z_][\w/]*)/g)) h.push(m[1]);
+				return h;
+			};
+			while (kuyruk.length) {
+				const n = kuyruk.shift();
+				if (!n || ulasilan.has(n)) continue;
+				ulasilan.add(n);
+				const hedefler = [...n.portlar.map((p) => p.hedef), ...n.icBaglantilar.map((p) => p.hedef), ...hamAtlamalar(n)];
+				if (hedefler.some((h) => /\{\{/.test(h || ""))) dinamik = true; // hedefi oyunda hesaplanan atlama
+				for (const h of hedefler) if (graf.adlar.has(h)) kuyruk.push(graf.adlar.get(h));
+			}
+			if (!dinamik) for (const n of adli) {
+				if (!ulasilan.has(n)) ekle(n.baslikSatiri, "bilgi", `"${n.ad}" düğümüne başlangıçtan hiçbir yol gelmiyor. Oyun bu başlığı doğrudan açmıyorsa bu kısım hiç görünmez.`);
+			}
+		}
+		// Değişkenler: okunan ama bu diyalogda hiç atanmayan
+		const r = new RegExp("\\b" + regexKacis(onekAdi) + "\\.([A-Za-z_][A-Za-z_0-9]*)", "g");
+		const atanan = new Set(), okunan = new Map();
+		const oku = (metin, i) => { for (const m of String(metin || "").matchAll(r)) if (!okunan.has(m[1])) okunan.set(m[1], i); };
+		const atamaRe = new RegExp("^\\s*(?:\\$>|set|do)\\s+" + regexKacis(onekAdi) + "\\.([A-Za-z_][A-Za-z_0-9]*)\\s*(?:=(?!=)|\\+=|-=|\\*=|/=)");
+		L.forEach((s, i) => {
+			if (s.tur === "degisken") { atanan.add(s.ad); oku(s.deger, i); }
+			else if (s.tur === "kosul") oku(s.kosul, i);
+			else if (s.tur === "secenek" || s.tur === "konusma" || s.tur === "anlatici") oku((s.metin || "").match(/\[if [^\]]*\]|\{\{.*?\}\}/g), i);
+			else if (s.tur === "komut") oku((s.argumanlar || []).join(","), i);
+			else if (s.tur === "ham") {
+				const a = atamaRe.exec(s.ham);
+				if (a) atanan.add(a[1]);
+				oku(String(s.ham).replace(atamaRe, ""), i);
+			}
+		});
+		for (const [ad, i] of okunan) {
+			if (!atanan.has(ad)) ekle(i, "bilgi", `"${onekAdi}.${ad}" okunuyor ama bu diyalogda hiç atanmıyor. Başka bir diyalog ya da oyun atamıyorsa hep boş (false) kalır.`);
+		}
 	}
 
 	// --- Öneriler ---------------------------------------------------------------------

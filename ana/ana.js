@@ -6,7 +6,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu } = require("e
 const path = require("node:path");
 const fs = require("node:fs");
 const { Depo, dosyaAdiTemizle, belgeMetni, belgeOku, guvenliYaz } = require("./depo.js");
-const { docxYap } = require("./disa-aktar.js");
+const { docxYap, seslendirmeDocx } = require("./disa-aktar.js");
 const KIMLIK = require("../ortak/kimlik.js");
 const Dil = require("../ortak/dil.js");
 require("../ortak/diller/en.js");
@@ -232,6 +232,50 @@ ele("pdf-kaydet", async (ad, html) => {
 	fs.writeFileSync(r.filePath, pdf);
 	return r.filePath;
 });
+
+// Oyun araçları için metin dosyaları: çeviri tablosu, seslendirme listesi, Ink, Yarn
+const METIN_TURLERI = {
+	csv: { ad: "CSV", uzantilar: ["csv"] },
+	ink: { ad: "Ink", uzantilar: ["ink"] },
+	yarn: { ad: "Yarn Spinner", uzantilar: ["yarn"] },
+};
+ele("metin-kaydet", async (onerilenAd, metin, tur) => {
+	const tr = METIN_TURLERI[tur];
+	if (!tr || typeof metin !== "string") throw new Error(t("Bu dosya türü desteklenmiyor."));
+	const ad = dosyaAdiTemizle(onerilenAd) + "." + tr.uzantilar[0];
+	const r = await kaydetPenceresi({ title: t("Dışa aktar"), defaultPath: path.join(app.getPath("documents"), ad), filters: [{ name: tr.ad, extensions: tr.uzantilar }] }, ad);
+	if (r.canceled) return null;
+	guvenliYaz(r.filePath, metin);
+	return r.filePath;
+});
+ele("metin-ac", async (tur) => {
+	const tr = METIN_TURLERI[tur];
+	if (!tr) throw new Error(t("Bu dosya türü desteklenmiyor."));
+	const r = await acPenceresi({ title: t("Aç"), filters: [{ name: tr.ad, extensions: tr.uzantilar }], properties: ["openFile"] }, "ceviri." + tr.uzantilar[0]);
+	if (r.canceled) return null;
+	const bayt = fs.readFileSync(r.filePaths[0]);
+	// Türkçe Excel CSV'yi çoğu zaman Windows-1254 ile kaydeder
+	try { return new TextDecoder("utf-8", { fatal: true }).decode(bayt); } catch (_) { return new TextDecoder("windows-1254").decode(bayt); }
+});
+ele("seslendirme-word", async (ad, gruplar, yazilar) => {
+	const dosya = dosyaAdiTemizle(ad) + " - " + t("Seslendirme") + ".docx";
+	const r = await kaydetPenceresi({ title: t("Word olarak kaydet"), defaultPath: path.join(app.getPath("documents"), dosya), filters: [{ name: t("Word belgesi"), extensions: ["docx"] }] }, dosya);
+	if (r.canceled) return null;
+	fs.writeFileSync(r.filePath, await seslendirmeDocx(ad + " - " + t("Seslendirme senaryosu"), gruplar, yazilar));
+	return r.filePath;
+});
+
+// Geri bildirim: uygulama kendisi bir şey göndermez; e-posta programında hazır bir ileti açar.
+// Alıcı adresi sabittir (ortak/kimlik.js); arayüzden yalnız konu ve metin gelir.
+ele("geri-bildirim", async (konu, govde) => {
+	konu = String(konu || "").replace(/[\r\n]+/g, " ").slice(0, 200);
+	govde = String(govde || "").slice(0, 6000);
+	const adres = "mailto:" + KIMLIK.eposta + "?subject=" + encodeURIComponent(konu) + "&body=" + encodeURIComponent(govde);
+	if (process.env.WORDBOUGH_TEST_KLASORU) { fs.writeFileSync(path.join(process.env.WORDBOUGH_TEST_KLASORU, "geri-bildirim.txt"), adres); return true; }
+	await shell.openExternal(adres);
+	return true;
+});
+ele("sistem-bilgisi", () => ({ surum: app.getVersion(), sistem: process.platform + " " + require("node:os").release(), electron: process.versions.electron, dil: dilKodu() }));
 
 // Word'deki "Farklı kaydet" gibi: belgeyi istenen yere bir belge dosyası olarak bırak
 ele("farkli-kaydet", async (ad, veri) => {

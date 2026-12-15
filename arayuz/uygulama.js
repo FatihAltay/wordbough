@@ -14,8 +14,9 @@
 	Dil.ayarla(masa.dil.kod);
 	document.documentElement.lang = Dil.kod();
 	C.ceviri = t;
+	window.DugumEtiketleri.ceviri = t;
 	// Kullanıcının kendi yazdıkları (kâğıt, cümleler, seçenekler, adlar) çevrilmez:
-	const KULLANICI_YAZISI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b";
+	const KULLANICI_YAZISI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b, .etiket-rozet span, .etiket-girdi, .not-rozet, .deg-ad, .fark-sol, .fark-sag, .karsilastir-pencere h2";
 	Dil.izle(document.body, KULLANICI_YAZISI);
 	const eskiConfirm = window.confirm.bind(window), eskiPrompt = window.prompt.bind(window);
 	window.confirm = (m) => eskiConfirm(Dil.metniCevir(m));
@@ -122,17 +123,72 @@
 			es.innerHTML = "";
 			const liste = D.ad ? await masa.eskiSurumler(D.ad) : [];
 			if (!liste.length) es.append(el("p", { class: "kucuk" }, "Henüz eski sürüm yok. Belgeyi her kaydettiğinde (dakikada en fazla bir) yedeklere bir sürüm eklenir; son 10 tanesi tutulur."));
-			for (const s of liste) es.append(el("button", { onclick: async () => {
-				const veri = await masa.eskiSurumuOku(s.dosya);
-				const ad = await masa.yeniAd(D.ad + t(" (eski sürüm)"));
-				await masa.yaz(ad, Object.assign(veri, { baslik: ad }));
-				dlg.close();
-				await listeyiYenile();
-				await ac(ad);
-				bildir(`Eski sürüm “${ad}” adıyla açıldı. Asıl belgen değişmedi.`);
-			} }, s.ad));
+			// Aynı sürüm her yedek klasöründe ayrı durur: bir kez göster
+			const gorulen = new Set();
+			for (const s of liste) {
+				if (gorulen.has(s.ad)) continue;
+				gorulen.add(s.ad);
+				es.append(el("button", { title: "Şimdiki hâlle karşılaştır", onclick: () => surumKarsilastir(s, dlg) }, s.ad));
+			}
 		};
 		await ciz();
+		dlg.showModal();
+	}
+
+	/** Belgenin bağlantısız kopyası: diyaloglar oyun dosyasına bağlı değil, Kaydet… yerlerine yazılmaz. */
+	function bagsizKopya(veri, ad) {
+		const diyaloglar = {};
+		for (const [id, x] of Object.entries(veri.diyaloglar || {})) diyaloglar[id] = Object.assign({}, x, { disDosya: null });
+		return Object.assign({}, veri, { baslik: ad, diyaloglar, disKopyalar: [] });
+	}
+
+	/** Eski sürümü şimdiki hâlle yan yana gösterir; oradan ayrı belge olarak açılır ya da geri dönülür. */
+	async function surumKarsilastir(s, ayarDlg) {
+		const K = window.Karsilastir;
+		const veri = await masa.eskiSurumuOku(s.dosya);
+		const simdi = { icerik: icerikAl(), diyaloglar: D.belge.diyaloglar };
+		const bolumler = K.belgeFarki(veri, simdi);
+		const dlg = el("dialog", { class: "karsilastir-pencere" });
+		const kapat = () => { dlg.close(); dlg.remove(); };
+		dlg.append(
+			el("h2", null, t("“{ad}” ile şimdiki hâl", { ad: s.ad })),
+			el("p", { class: "kucuk" }, bolumler.length ? K.ozet(bolumler) : ""),
+			el("div", { class: "fark-basliklar" }, el("span", null, "Eski sürüm"), el("span", null, "Şimdiki hâl")),
+			K.tablo(el, bolumler),
+			el("div", { class: "dialog-dugmeler" },
+				el("button", { onclick: kapat }, "Vazgeç"),
+				el("button", { title: "Eski sürüm yeni bir belge olarak açılır; şimdiki belgen değişmez", onclick: async () => {
+					const ad = await masa.yeniAd(D.ad + t(" (eski sürüm)"));
+					await masa.yaz(ad, bagsizKopya(veri, ad));
+					kapat(); ayarDlg.close();
+					await listeyiYenile();
+					await ac(ad);
+					bildir(t("Eski sürüm “{ad}” adıyla açıldı. Asıl belgen değişmedi.", { ad }));
+				} }, "Ayrı belge olarak aç"),
+				el("button", { class: "ana", disabled: !bolumler.length, onclick: async () => {
+					const yedekAd = await masa.yeniAd(D.ad + t(" (dönmeden önce)"));
+					if (!confirm(t("Belge bu sürüme dönsün mü? Şimdiki hâli “{ad}” adıyla ayrı bir belge olarak saklanır.", { ad: yedekAd }))) return;
+					await kaydet(true);
+					await bekleyenBaglantilariYaz();
+					await masa.yaz(yedekAd, bagsizKopya(Object.assign({}, D.belge, { icerik: icerikAl() }), yedekAd));
+					const ad = D.ad;
+					// Bağlantılar (oyun dosyası, Kaydet… yerleri) şimdiki belgeninki kalır
+					const simdikiBag = D.belge.diyaloglar, disKopyalar = D.belge.disKopyalar;
+					const donen = Object.assign({}, veri, { baslik: ad, disKopyalar, diyaloglar: {} });
+					for (const [id, x] of Object.entries(veri.diyaloglar || {})) donen.diyaloglar[id] = Object.assign({}, x, { disDosya: simdikiBag[id] ? simdikiBag[id].disDosya || null : null });
+					D.ad = null; D.belge = null; // ac() aynı belgeyi yeniden okusun
+					await masa.yaz(ad, donen);
+					kapat(); ayarDlg.close();
+					await listeyiYenile();
+					await ac(ad);
+					// Bağlı oyun dosyaları: metni değişenler için sor
+					const bagli = Object.keys(donen.diyaloglar).filter((id) => donen.diyaloglar[id].disDosya && simdikiBag[id] && simdikiBag[id].metin !== donen.diyaloglar[id].metin);
+					if (bagli.length && confirm(t("Bu sürümdeki {n} diyalog bir oyun dosyasına bağlı. Oyun dosyaları da bu sürüme döndürülsün mü?", { n: bagli.length })))
+						for (const id of bagli) await baglantiyiSimdiYaz(id);
+					bildir(t("Belge “{surum}” sürümüne döndü. Önceki hâli “{ad}” adıyla duruyor.", { surum: s.ad, ad: yedekAd }));
+				} }, "Bu sürüme dön")));
+		dlg.addEventListener("close", () => dlg.remove());
+		document.body.append(dlg);
 		dlg.showModal();
 	}
 
@@ -309,13 +365,22 @@
 		fig.innerHTML = "";
 		if (!b) { fig.append(el("figcaption", null, t("Bu diyalog bulunamadı"))); return; }
 		fig.append(el("figcaption", null, el("span", null, b.ad), b.disDosya ? el("span", { class: "duzenle", title: b.disDosya }, t("Dosyaya bağlı")) : "", el("span", { class: "duzenle" }, t("Düzenle"))));
-		const satirlar = window.DalAgaci.dalSatirlari(C.belgeOku(b.metin), ayar());
+		const okunan = C.belgeOku(b.metin);
+		const satirlar = window.DalAgaci.dalSatirlari(okunan, ayar());
 		if (!satirlar.length) fig.append(el("div", { class: "dal-satir t-bilgi", style: "--d:0" }, t("Boş diyalog")));
+		const etiketler = window.DugumEtiketleri.hepsi(okunan), gosterilen = new Set();
 		for (const s of satirlar) {
 			const d = el("div", { class: "dal-satir t-" + s.tur, style: `--d:${s.derinlik}`, "data-dugum": s.dugum || "" });
 			for (let k = 0; k < s.derinlik; k++) d.append(el("span", { class: "iplik", style: `left:${k * 22 + 7}px;background:${IPLIK[k % IPLIK.length]}` }));
 			if (s.tur === "konusma") d.append(el("b", null, s.karakter + ": "), s.metin);
 			else d.append(s.metin);
+			// Düğümün etiketi ve notu, o düğümün kâğıttaki ilk satırında
+			const et = s.dugum && !gosterilen.has(s.dugum) && etiketler.get(s.dugum);
+			if (et) {
+				gosterilen.add(s.dugum);
+				if (et.etiket) d.append(el("span", { class: "etiket-rozet", style: `--etiket-renk:${window.DugumEtiketleri.renk(et.etiket)}` }, el("span", null, et.etiket)));
+				if (et.not) d.append(el("span", { class: "not-rozet", title: et.not }, "✎"));
+			}
 			fig.append(d);
 		}
 	}
@@ -384,6 +449,9 @@
 		},
 	});
 
+	// --- Bul ve değiştir (arayuz/bul.js) -------------------------------------------------
+	const bul = window.BulDegistir.kur({ kagit, D, panel, ayar, el, bildir, kagitSirasi, bolumAc, panelAc, kirlendi, dalBloklariniYenile, baglantiyaYaz });
+
 	let dalZaman = 0;
 	function dalBloklariniYenileGecikmeli(id) { clearTimeout(dalZaman); dalZaman = setTimeout(() => dalBloklariniYenile(id), 250); }
 
@@ -439,6 +507,8 @@
 			case "panel": return panelAc($("#sag").hidden);
 			case "diyalog-ekle": return diyalogEkle();
 			case "tema": return temaDegistir();
+			case "bul": return bul.ac(false);
+			case "bul-degistir": return bul.ac(true);
 			default:
 				// Dallar paneli eylemleri yalnız panel açıkken; silme ve deneme yalnız son tıklama paneldeyken
 				if ($("#sag").hidden) return;
@@ -552,6 +622,158 @@
 			await bekleyenBaglantilariYaz();
 			bildir(t("Güncelleniyor, uygulama yeniden başlayacak…"));
 			masa.guncellemeKur().catch((e) => bildir(e.message, true));
+		});
+	}
+
+	// --- Oyuna aktar: çeviri, seslendirme, Ink, Yarn ----------------------------------------
+
+	const A = window.Aktarim;
+	/** Belgedeki diyaloglar, kâğıttaki sırayla. */
+	const aktarilacaklar = () => kagitSirasi().map((id) => ({ id, ad: D.belge.diyaloglar[id].ad, metin: D.belge.diyaloglar[id].metin }));
+
+	/** Bir diyaloğun metnini dışarıdan değiştirir: panel, kâğıt, bağlı dosya ve kayıt güncellenir. */
+	function diyalogMetniDegistir(id, metin) {
+		D.belge.diyaloglar[id].metin = metin;
+		if (D.bolum === id) bolumAc(id, false);
+		dalBloklariniYenile(id);
+		baglantiyaYaz(id);
+		kirlendi();
+	}
+
+	function aktarimGoster() {
+		if (!D.belge) return;
+		const bolumler = aktarilacaklar();
+		const satir = A.cevrilecekSatirlar(bolumler, ayar());
+		const kimlikli = satir.filter((s) => s.kimlik).length;
+		$("#aktarim-bilgi").textContent = bolumler.length
+			? t("Bu belgede {n} diyalog ve {satir} satır var; {kimlikli} satırın çeviri kimliği var.", { n: bolumler.length, satir: satir.length, kimlikli })
+			: t("Bu belgede henüz diyalog yok. Önce + Diyalog ile bir diyalog ekle.");
+		$("#aktarim").querySelectorAll(".aktarim-satir button").forEach((b) => (b.disabled = !bolumler.length));
+		const diller = localStorage.getItem(KIMLIK.kimlik + ":ceviri-dilleri");
+		if (diller !== null) $("#aktarim-diller").value = diller;
+		$("#aktarim-kaynak-dil").value = localStorage.getItem(KIMLIK.kimlik + ":kaynak-dil") || Dil.kod();
+		if (!$("#aktarim").open) $("#aktarim").showModal();
+	}
+
+	async function aktarimDosyasi(ad, metin, tur, mesaj) {
+		try {
+			const d = await masa.metinKaydet(ad, metin, tur);
+			if (d) { bildir(mesaj); masa.dosyayiGoster(d); }
+			return d;
+		} catch (e) { bildir(t("Kaydedilemedi: {hata}", { hata: e.message }), true); return null; }
+	}
+
+	function aktarimKur() {
+		$("#btn-aktarim").addEventListener("click", aktarimGoster);
+		$("#btn-aktarim-kapat").addEventListener("click", () => $("#aktarim").close());
+		$("#aktarim-diller").addEventListener("change", (e) => localStorage.setItem(KIMLIK.kimlik + ":ceviri-dilleri", e.target.value));
+		$("#aktarim-kaynak-dil").addEventListener("change", (e) => localStorage.setItem(KIMLIK.kimlik + ":kaynak-dil", e.target.value.trim()));
+		$("#btn-kimlik-ver").addEventListener("click", () => {
+			const bolumler = aktarilacaklar();
+			const kullanilan = A.kullanilanKimlikler(bolumler);
+			let toplam = 0;
+			for (const b of bolumler) {
+				const r = A.kimlikVer(b.metin, b.ad, kullanilan, ayar());
+				if (r.eklenen) { diyalogMetniDegistir(b.id, r.metin); toplam += r.eklenen; }
+			}
+			bildir(toplam ? t("{n} satıra çeviri kimliği verildi.", { n: toplam }) : t("Bütün satırların zaten çeviri kimliği var."));
+			aktarimGoster();
+		});
+		$("#btn-ceviri-csv").addEventListener("click", async () => {
+			await kaydet();
+			const kaynak = $("#aktarim-kaynak-dil").value.trim() || Dil.kod();
+			const diller = $("#aktarim-diller").value.split(/[,;\s]+/).map((x) => x.trim()).filter((x) => x && x !== kaynak);
+			const bolumler = aktarilacaklar();
+			if (A.cevrilecekSatirlar(bolumler, ayar()).some((s) => !s.kimlik) && !confirm(t("Bazı satırların çeviri kimliği yok; onların anahtarı yazının kendisi olur ve yazı değişince çevirisi kaybolur. Yine de devam edilsin mi? (Önce “Satırlara çeviri kimliği ver” daha iyi.)"))) return;
+			await aktarimDosyasi(D.ad + " - " + t("çeviri"), A.ceviriTablosu(bolumler, ayar(), kaynak, diller), "csv", t("Çeviri tablosu kaydedildi."));
+		});
+		$("#btn-ceviri-al").addEventListener("click", async () => {
+			const dil = $("#aktarim-al-dil").value.trim();
+			if (!dil) { bildir(t("Hangi dilin sütunu alınacak? Dil kutusuna yaz (ör. en)."), true); $("#aktarim-al-dil").focus(); return; }
+			let metin;
+			try { metin = await masa.metinAc("csv"); } catch (e) { bildir(e.message, true); return; }
+			if (metin === null) return;
+			const tablo = A.csvOku(metin);
+			if (!tablo[0] || tablo[0][0] !== "keys" || tablo[0].indexOf(dil) < 1) { bildir(t("Bu tabloda “{dil}” sütunu yok.", { dil }), true); return; }
+			if (!confirm(t("Bu belgedeki yazılar “{dil}” çevirisiyle değiştirilecek. Geri almak için belgenin eski sürümlerini kullanabilirsin. Devam edilsin mi?", { dil }))) return;
+			await kaydet(true);
+			let toplam = 0;
+			const atlanan = [];
+			for (const b of aktarilacaklar()) {
+				const r = A.ceviriUygula(b.metin, tablo, dil, ayar());
+				if (r.degisen) { diyalogMetniDegistir(b.id, r.metin); toplam += r.degisen; }
+				atlanan.push(...r.atlanan);
+			}
+			if (atlanan.length) bildir(t("{n} satır çevrildi. {atlanan} satır uygulanmadı: {ornek}", { n: toplam, atlanan: atlanan.length, ornek: atlanan[0].anahtar + " (" + atlanan[0].neden + ")" }), true);
+			else bildir(t("{n} satır çevrildi.", { n: toplam }));
+			aktarimGoster();
+		});
+		$("#btn-ses-csv").addEventListener("click", async () => {
+			await kaydet();
+			await aktarimDosyasi(D.ad + " - " + t("seslendirme"), A.seslendirmeCsv(aktarilacaklar(), ayar()), "csv", t("Seslendirme listesi kaydedildi."));
+		});
+		$("#btn-ses-word").addEventListener("click", async () => {
+			await kaydet();
+			const gruplar = A.seslendirmeListesi(aktarilacaklar(), ayar());
+			if (!gruplar.length) { bildir(t("Seslendirilecek bir replik yok."), true); return; }
+			try {
+				const d = await masa.seslendirmeWord(D.ad, gruplar, { ifade: t("İfade"), kimlik: t("Kimlik"), dosya: t("Ses dosyası") });
+				if (d) { bildir(t("Seslendirme senaryosu kaydedildi.")); masa.dosyayiGoster(d); }
+			} catch (e) { bildir(t("Kaydedilemedi: {hata}", { hata: e.message }), true); }
+		});
+		for (const [dugme, tur, yaz, ad] of [["#btn-ink", "ink", A.inkYaz, "Ink"], ["#btn-yarn", "yarn", A.yarnYaz, "Yarn Spinner"]]) {
+			$(dugme).addEventListener("click", async () => {
+				await kaydet();
+				const r = yaz(aktarilacaklar(), ayar());
+				const d = await aktarimDosyasi(D.ad, r.metin, tur, t("{ad} dosyası kaydedildi.", { ad }));
+				if (d && r.atlananlar.length) bildir(t("{ad} dosyası kaydedildi. {n} uyarı: {ornek}", { ad, n: r.atlananlar.length, ornek: r.atlananlar.slice(0, 2).join(" · ") }), true);
+			});
+		}
+	}
+
+	// --- Geri bildirim -------------------------------------------------------------------
+
+	function geriBildirimKur() {
+		const dlg = $("#geri-bildirim");
+		$("#gb-adres").textContent = KIMLIK.eposta;
+		$("#btn-geri-bildirim").addEventListener("click", () => { dlg.showModal(); $("#gb-mesaj").focus(); });
+		$("#btn-gb-iptal").addEventListener("click", () => dlg.close());
+		$("#btn-gb-kopyala").addEventListener("click", async () => {
+			try { await navigator.clipboard.writeText(KIMLIK.eposta); bildir(t("Adres kopyalandı.")); } catch (_) { bildir(KIMLIK.eposta); }
+		});
+		$("#btn-gb-gonder").addEventListener("click", async () => {
+			const mesaj = $("#gb-mesaj").value.trim();
+			const eposta = $("#gb-eposta").value.trim();
+			if (mesaj.length < 10) { bildir(t("Mesaj en az 10 harf olmalı."), true); $("#gb-mesaj").focus(); return; }
+			if (eposta && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(eposta)) { bildir(t("E-posta adresi geçerli görünmüyor."), true); $("#gb-eposta").focus(); return; }
+			const tur = $("#gb-tur").selectedOptions[0].textContent;
+			const ad = $("#gb-ad").value.trim().replace(/[\r\n]+/g, " ");
+			const satirlar = [mesaj, ""];
+			if (ad) satirlar.push(t("Ad: {ad}", { ad }));
+			if (eposta) satirlar.push(t("Yanıt adresi: {eposta}", { eposta }));
+			if ($("#gb-sistem").checked) {
+				try {
+					const s = await masa.sistemBilgisi();
+					satirlar.push("", "—", `${KIMLIK.ad} ${s.surum} · ${s.sistem} · Electron ${s.electron} · ${s.dil}`);
+				} catch (_) { /* bilgi alınamazsa iletisiz değil */ }
+			}
+			let govde = satirlar.join("\r\n");
+			// Uzun mailto: bağlantılarını Windows ve e-posta programları kesiyor: fazlası panodan yapıştırılsın
+			if (encodeURIComponent(govde).length > 1800) {
+				try { await navigator.clipboard.writeText(govde); } catch (_) { /* pano yoksa kısaltılmış ileti gider */ }
+				let kisa = govde;
+				while (encodeURIComponent(kisa).length > 1500) kisa = kisa.slice(0, Math.floor(kisa.length * 0.9));
+				govde = kisa + "…\r\n\r\n" + t("Mesajın tamamı panoya kopyalandı; e-postaya yapıştır.");
+				bildir(t("Mesajın tamamı panoya kopyalandı; e-postaya yapıştır."));
+			}
+			try {
+				await masa.geriBildirim(`[${KIMLIK.ad}] ${tur}`, govde);
+				bildir(t("E-posta programın açıldı. İletiyi oradan gönder; teşekkürler!"));
+				dlg.close();
+				$("#gb-mesaj").value = "";
+			} catch (e) {
+				bildir(t("E-posta programı açılamadı. Mesajını şu adrese gönderebilirsin: {eposta}", { eposta: KIMLIK.eposta }), true);
+			}
 		});
 	}
 
@@ -972,6 +1194,8 @@
 		masa.dosyaAcIstendi((d) => dosyaAc(d));
 		$("#btn-ayarlar").addEventListener("click", ayarlariGoster);
 		guncellemeKur();
+		aktarimKur();
+		geriBildirimKur();
 		for (const id of ["#kurulum-dil", "#ayar-dil"]) {
 			const sec = $(id);
 			for (const d of masa.dil.diller) sec.append(el("option", { value: d.kod }, d.ad));
@@ -1109,6 +1333,6 @@
 		panelAc(localStorage.getItem("panel-acik") === "1");
 	}
 
-	window.Masa = { D, panel, guncellemeBilgisi: () => guncellemeBilgisi, ac, kaydet, farkliKaydet, dosyaAc, diyalogEkle, panelAc, bolumAc, bloklar, yeniBelge, listeyiYenile };
+	window.Masa = { D, panel, bul, guncellemeBilgisi: () => guncellemeBilgisi, ac, kaydet, farkliKaydet, dosyaAc, diyalogEkle, panelAc, bolumAc, bloklar, yeniBelge, listeyiYenile };
 	baslat().catch((e) => bildir("Başlatılamadı: " + e.message, true));
 })();

@@ -120,3 +120,11 @@ test("elle kopyalanmış uzun adlı belge listelenir ve açılır", () => {
 	assert.ok(depo.listele().some((x) => x.ad === uzun));
 	assert.equal(depo.oku(uzun).veri.icerik, "uzun");
 });
+
+test("eski sürümler her yedek klasöründen bir kez listelenir", () => {
+	const { depo } = kur();
+	depo.yaz("Tek", belge("x"));
+	const l = depo.eskiSurumler("Tek");
+	assert.equal(l.length, 1);
+	assert.equal(new Set(l.map((s) => s.ad)).size, l.length);
+});

@@ -221,7 +221,10 @@ class Depo {
 			try { liste = fs.readdirSync(eski); } catch (_) { continue; }
 			for (const x of liste) if (desen.test(x)) sonuc.push({ dosya: path.join(eski, x), ad: x.slice(0, -UZANTI.length) });
 		}
-		return sonuc.sort((a, b) => b.ad.localeCompare(a.ad));
+		// Aynı sürüm her yedek klasöründe ayrı durur: birini göster (önce ilk yedek klasörü)
+		const tekil = new Map();
+		for (const s of sonuc) if (!tekil.has(s.ad)) tekil.set(s.ad, s);
+		return [...tekil.values()].sort((a, b) => b.ad.localeCompare(a.ad));
 	}
 
 	/** Klasörlerin durumu (ayar ekranı için). */

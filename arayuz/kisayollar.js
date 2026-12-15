@@ -21,6 +21,8 @@
 		{ id: "dene", ad: "Seçili düğümden dene", tur: "tus", varsayilan: "F5" },
 		{ id: "sigdir", ad: "Hepsini sığdır", tur: "tus", varsayilan: "Ctrl+0" },
 		{ id: "tema", ad: "Temayı değiştir", tur: "tus", varsayilan: "Ctrl+Shift+L" },
+		{ id: "bul", ad: "Bul", tur: "tus", varsayilan: "Ctrl+F" },
+		{ id: "bul-degistir", ad: "Bul ve değiştir", tur: "tus", varsayilan: "Ctrl+H" },
 		{ id: "bagli-dugum", ad: "Düğümden sürükle: bağlı yeni düğüm", tur: "surukle", hedef: "dugum", varsayilan: "Sağ" },
 		{ id: "dugum-cogalt", ad: "Düğümü çoğalt", tur: "tik", hedef: "dugum", varsayilan: "Ctrl+Sol" },
 		{ id: "dugumden-dene", ad: "Düğümden dene", tur: "tik", hedef: "dugum", varsayilan: "Ctrl+Sağ" },

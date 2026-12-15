@@ -46,12 +46,14 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 - Uygulamayı silip yeniden kursan bile ilk açılışta eski yedekleri bulur ve belgeleri geri getirir.
 - **Elle geri getirmek:** yedek klasöründeki `.wordbough` dosyasını kopyalayıp uygulamanın klasörüne ya da başka bir yedek klasörüne yapıştır. Ya da çift tıkla.
 - Yedek klasörlerindeki `eski` klasöründe her belgenin **son 10 kaydı** tarihleriyle durur (⚙ **Ayarlar → Eski sürümler**). Silinen belgeler `cop` klasörüne taşınır.
+- Eski bir sürüme tıklayınca **şimdiki hâliyle yan yana** gösterilir; değişen paragraflar, diyalog satırları ve sözcükler işaretlidir. Oradan **Ayrı belge olarak aç** ya da **Bu sürüme dön** (şimdiki hâl önce *"… (dönmeden önce)"* adıyla ayrı bir belge olarak saklanır).
 
 ## Yazmak
 
 - Biçim çubuğu: **Normal**, **Başlık 1–3**, **Alıntı**, yazı tipi, punto, kalın, italik, altı çizili, üstü çizili, renk, hizalama, listeler, sahne ayracı (✱).
 - Soldaki **İçindekiler** başlıkları ve diyalogları listeler.
 - Biçim kısayolları: **Ctrl+B / I / U**, **Ctrl+Z** geri al. Diğer kısayollar aşağıda.
+- **Bul ve değiştir** (**Ctrl+F** / **Ctrl+H**): kâğıtta ve bütün diyaloglardaki cümlelerde, seçeneklerde birlikte arar. Karakter adları, koşullar ve bağlantılar aranmaz; I/ı/İ/i aynı harf sayılır. Kâğıtta değiştirilen yer **Ctrl+Z** ile, panelde açık diyalogda değiştirilen yer panelin **↶** düğmesiyle geri alınır; öbür diyaloglardaki değiştirmeler için eski sürümleri kullan. Diyalog cümlelerinde yeni yazı `=>`, `[` ya da `]` içeremez (oyunda atlama ve etiket demektir); öyle bir değiştirme yalnız kâğıtta yapılır.
 
 ## Dallanan diyaloglar
 
@@ -60,8 +62,9 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 3. **+ Seçenek** oyuncunun seçeceği cevapları, **+ Koşul** "Eğer … ise / Değilse" dallarını ekler. Her biri düğümün altında bir **çıkış** olur.
 4. **Bağlamak:** çıkışın altındaki **● noktayı** sürükle: bir düğüme bırak → bağlanır; boşluğa bırak → yeni düğüm açılır. Birden fazla çıkışı aynı düğüme bağlarsan yollar orada buluşur.
 5. Çıkışın üstüne gelince **■** konuşmayı orada bitirir, **×** çıkışı siler.
-6. **▶ Dene** konuşmayı **Oyun** (koyu kutu, isim, portre) ya da **Sohbet** olarak oynatır.
+6. **▶ Dene** konuşmayı **Oyun** (koyu kutu, isim, portre) ya da **Sohbet** olarak oynatır. Altındaki **Değişkenler** kutusu hikâye değişkenlerinin o anki değerini gösterir; değeri elle değiştirip öbür dalı deneyebilirsin. Tutmayan koşullar ve seçenekler soluk görünür.
 7. **Uyarılar** (en altta): olmayan bir düğüme bağlantı, bilinmeyen karakter, anlatıcı satırında `: ` gibi sorunlar; tıklayınca satıra gider.
+8. **Etiket ve not:** her düğüme *taslak*, *gözden geçir*, *bitti*, *sorun* gibi renkli bir etiket ve bir not eklenebilir. Panelde ve kâğıtta görünür; dosyada başlığın altında yorum satırı olarak durur (`# @etiket: taslak`), oyun bunları okumaz.
 
 ## Kısayollar
 
@@ -77,6 +80,8 @@ Hepsi **⚙ Ayarlar → Kısayollar**'dan değiştirilebilir: atamaya tıkla, ye
 | Seçili düğümden dene | F5 |
 | Hepsini sığdır | Ctrl + 0 |
 | Temayı değiştir | Ctrl + Shift + L |
+| Bul | Ctrl + F |
+| Bul ve değiştir | Ctrl + H |
 | Düğümden sürükle: bağlı yeni düğüm (bir düğüme bırakırsan ona bağlar) | Sağ tık + sürükle |
 | Düğümü çoğalt | Ctrl + sol tık |
 | Düğümden dene | Ctrl + sağ tık |
@@ -108,6 +113,25 @@ Satırlarda **+ Değişken** (oyun bir şeyi hatırlasın) ve **+ Komut** (ayar 
 |---|---|
 | Dialogue Manager | `.dialogue` |
 
+## Oyuna aktar: çeviri, seslendirme, Ink, Yarn
+
+Üst çubuktaki **Oyuna aktar** belgedeki bütün diyaloglar için çalışır:
+
+- **Satırlara çeviri kimliği ver**: her cümleye ve seçeneğe Dialogue Manager'ın `[ID:…]` anahtarını ekler. Kimlik sonradan değişmez; yazı değişse de çevirisi kaybolmaz. Kâğıtta ve önizlemede görünmez.
+- **Çeviri tablosu (CSV)**: Godot'nun doğrudan içe aktardığı `keys,tr,en,…` tablosu (BOM'suz UTF-8). `_karakter`, `_diyalog`, `_dugum` sütunları çevirmene yardım eder (Godot `_` ile başlayan sütunları atlar).
+  Godot'da **Proje Ayarları → Yerelleştirme → Locale → Fallback**'i yazıldığı dile ayarla; yoksa henüz çevrilmemiş satırlarda oyuncu yazı yerine kimliği görür.
+- **Çeviriyi geri al (CSV)**: tablodaki bir dilin sütununu belgeye yazar; kimlikler, koşullar ve bağlantılar korunur.
+- **Seslendirme senaryosu (Word)** ve **listesi (CSV)**: her karakterin replikleri ayrı, numaralı, ifadesi ve ses dosyasının adıyla (`karakter_kimlik.ogg`).
+- **Ink (.ink)** ve **Yarn Spinner (.yarn)**: seçenekler, koşullar, değişkenler ve komutlar çevrilir; çevrilemeyen satırlar dosyada yorum olarak kalır.
+
+Uyarılar listesi ayrıca başlangıçtan **hiçbir yolla varılamayan düğümleri** ve okunup **hiç atanmayan değişkenleri** gösterir.
+
+## Geri bildirim
+
+Üst çubuktaki konuşma balonu simgesi: konu (hata, öneri, genel), mesajın ve istersen e-posta adresin.
+**Gönder** e-posta programında hazır bir ileti açar; uygulama kendisi hiçbir şey göndermez.
+Doğrudan da yazabilirsin: **fatihealtay@gmail.com**
+
 ## Geliştirenler için
 
 ```
@@ -122,6 +146,7 @@ ortak/dil.js            arayüz dili; ortak/diller/<kod>.js sözlükleri
 ortak/cekirdek.js       biçimden bağımsız diyalog modeli, düzenleme, düğüm grafiği
 ortak/bicimler/         diyalog dosya biçimleri (dialogue.js); her biri C.bicimKaydet() ile kaydolur
 ortak/dal-agaci.js      düğümleri kâğıttaki iç içe görünüme çevirir
+ortak/aktarim.js        çeviri kimlikleri ve tablosu, seslendirme listesi, Ink ve Yarn çıktısı
 ```
 
 - **Yeni dil:** `ortak/diller/en.js`'i kopyala, çevir, `Dil.sozlukEkle("kod", "Ad", …)` ile kaydet; `arayuz/index.html`'e ve `ana/ana.js`'e birer satır ekle. `npm test` eksik çevirileri gösterir.
@@ -132,6 +157,7 @@ npm install                    # bir kez
 npm run baslat                 # uygulamayı aç
 npm test                       # yedekler, dal ağacı, .dialogue gidiş-dönüş, biçimler, diller
 node test/arayuz_testi.js      # uygulamayı açıp kullanıcı gibi dener (Türkçe ve İngilizce)
+node test/aktarim_arayuz_testi.js  # Oyuna aktar ve Geri bildirim pencerelerini dener
 node test/ekran_goruntusu.js   # docs/ içindeki ekran görüntüleri
 npm run paketle                # dist/ içine Windows kurulum programı ve latest.yml
 node test/guncelleme_testi.js  # paketlenmiş uygulamada otomatik güncellemeyi yerel bir sunucuyla dener
@@ -188,12 +214,14 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 - Even if you uninstall and reinstall the app, the first launch finds the old backups and brings your documents back.
 - **Restoring by hand:** copy the `.wordbough` file from a backup folder and paste it into the app folder or another backup folder. Or just double-click it.
 - The `eski` (earlier) folder inside each backup folder keeps the **last 10 saves** of every document with their dates (⚙ **Settings → Earlier versions**). Deleted documents are moved to the `cop` (trash) folder.
+- Clicking an earlier version shows it **side by side with the current state**, with changed paragraphs, dialogue lines and words marked. From there: **Open as a separate document** or **Go back to this version** (the current state is first kept as a separate document named *"… (before going back)"*).
 
 ### Writing
 
 - Format bar: **Normal**, **Heading 1–3**, **Quote**, font, size, bold, italic, underline, strikethrough, color, alignment, lists, scene break (✱).
 - **Contents** on the left lists the headings and dialogues.
 - Formatting shortcuts: **Ctrl+B / I / U**, **Ctrl+Z** undo. Other shortcuts are listed below.
+- **Find and replace** (**Ctrl+F** / **Ctrl+H**): searches the page and the lines and choices of every dialogue together. Character names, conditions and links are not searched; I/ı/İ/i count as the same letter. Replacements on the page are undone with **Ctrl+Z**, replacements in the dialogue open in the panel with the panel's **↶** button; for other dialogues use the earlier versions. In dialogue lines the new text cannot contain `=>`, `[` or `]` (in the game they mean a jump or a tag); such a replacement is made on the page only.
 
 ### Branching dialogue
 
@@ -202,8 +230,9 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 3. **+ Choice** adds answers the player can pick, **+ Condition** adds "If … / Else" branches. Each one becomes an **output** under the node.
 4. **Connecting:** drag the **● dot** under an output: drop it on a node → connected; drop it on empty space → a new node opens. If you connect several outputs to the same node, the paths meet there.
 5. Hovering an output shows **■**, which ends the conversation there, and **×**, which deletes the output.
-6. **▶ Play** runs the conversation as **Game** (dark box, name, portrait) or **Chat**.
+6. **▶ Play** runs the conversation as **Game** (dark box, name, portrait) or **Chat**. The **Variables** box below shows the current value of each story variable; change a value by hand to try the other branch. Conditions and choices that do not hold are faded.
 7. **Warnings** (at the bottom): a connection to a node that does not exist, an unknown character, a `: ` in a narrator line and similar problems; click one to jump to the line.
+8. **Tags and notes:** every node can get a colored tag such as *draft*, *review*, *done* or *problem*, and a note. They show in the panel and on the page, and are stored in the file as comment lines under the heading (`# @etiket: taslak`), which the game ignores.
 
 ### Shortcuts
 
@@ -219,6 +248,8 @@ All of them can be changed in **⚙ Settings → Shortcuts**: click a shortcut, 
 | Play from the selected node | F5 |
 | Fit everything | Ctrl + 0 |
 | Switch theme | Ctrl + Shift + L |
+| Find | Ctrl + F |
+| Find and replace | Ctrl + H |
 | Drag from a node: new connected node (drop on a node to connect to it) | Right click + drag |
 | Duplicate node | Ctrl + left click |
 | Play from node | Ctrl + right click |
@@ -250,6 +281,25 @@ Lines also offer **+ Variable** (the game remembers something) and **+ Command**
 |---|---|
 | Dialogue Manager | `.dialogue` |
 
+### Export for games: translation, voice-over, Ink, Yarn
+
+**Export for games** in the top bar works on every dialogue in the document:
+
+- **Add translation IDs to lines**: gives every line and choice a Dialogue Manager `[ID:…]` key that never changes, so translations survive later edits. IDs are hidden on the page and in the preview.
+- **Translation table (CSV)**: a `keys,en,de,…` table that Godot imports directly. The `_karakter`, `_diyalog`, `_dugum` columns help translators (Godot skips columns starting with `_`).
+  In Godot, set **Project Settings → Localization → Locale → Fallback** to the source language; otherwise the player sees the ID instead of the text on lines that are not translated yet.
+- **Import a translation (CSV)**: writes one language column back into the document; IDs, conditions and links are kept.
+- **Voice-over script (Word)** and **list (CSV)**: each character's lines, numbered, with the expression and audio file name (`character_id.ogg`).
+- **Ink (.ink)** and **Yarn Spinner (.yarn)**: choices, conditions, variables and commands are converted; lines that cannot be converted stay in the file as comments.
+
+The warnings list also shows **nodes no path leads to** and **variables that are read but never set**.
+
+### Feedback
+
+The speech-bubble icon in the top bar: topic (bug, suggestion, general), your message and, if you like, your email.
+**Send** opens your email app with the message ready; the app itself sends nothing.
+You can also write directly to **fatihealtay@gmail.com**
+
 ### For developers
 
 ```
@@ -274,6 +324,7 @@ npm install                    # once
 npm run baslat                 # start the app
 npm test                       # backups, branch tree, .dialogue round trip, formats, languages
 node test/arayuz_testi.js      # opens the app and uses it like a person would (Turkish and English)
+node test/aktarim_arayuz_testi.js  # tries the Export for games and Feedback windows
 node test/ekran_goruntusu.js   # the screenshots in docs/
 npm run paketle                # Windows installer and latest.yml into dist/
 node test/guncelleme_testi.js  # tests auto-update in the packaged app against a local server

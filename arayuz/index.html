@@ -25,9 +25,13 @@
 	<span class="ayrac-dikey"></span>
 	<button id="btn-word" title="Bu belgeyi Word dosyası (.docx) olarak kaydet">Word</button>
 	<button id="btn-pdf" title="Bu belgeyi PDF olarak kaydet">PDF</button>
+	<button id="btn-aktarim" title="Çeviri tablosu, seslendirme senaryosu, Ink ve Yarn Spinner">Oyuna aktar</button>
 	<span class="ayrac-dikey"></span>
 	<button id="btn-guncelle" class="guncelle" hidden title="Yeni sürüm indirildi: uygulamayı yeniden başlatıp güncelle">Güncelle</button>
 	<span id="guncelleme-durumu" class="kucuk" hidden></span>
+	<button id="btn-geri-bildirim" class="ikon" title="Geri bildirim gönder: hata, öneri ya da soru" aria-label="Geri bildirim">
+		<svg viewBox="0 0 20 20" width="18" height="18"><path d="M3.5 4.5h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3h-2a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M6.5 8h7M6.5 10.5h4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+	</button>
 	<button id="btn-tema" class="ikon" title="Aydınlık / karanlık tema" aria-label="Tema">
 		<svg class="gunes" viewBox="0 0 20 20" width="18" height="18"><circle cx="10" cy="10" r="3.6" fill="currentColor"/><path d="M10 1.8v2.4M10 15.8v2.4M1.8 10h2.4M15.8 10h2.4M4.2 4.2l1.7 1.7M14.1 14.1l1.7 1.7M4.2 15.8l1.7-1.7M14.1 5.9l1.7-1.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
 		<svg class="ay" viewBox="0 0 20 20" width="18" height="18"><path d="M15.5 12.6A6.5 6.5 0 0 1 7.4 4.5a6.5 6.5 0 1 0 8.1 8.1z" fill="currentColor"/></svg>
@@ -144,6 +148,41 @@
 	<div class="dialog-dugmeler"><button id="da-iptal">Vazgeç</button><button id="da-tamam" class="ana">Kaydet</button></div>
 </dialog>
 
+<dialog id="aktarim">
+	<h2>Oyuna aktar</h2>
+	<p class="kucuk" id="aktarim-bilgi"></p>
+	<h3>Çeviri</h3>
+	<div class="aktarim-satir"><button id="btn-kimlik-ver">Satırlara çeviri kimliği ver</button><span class="kucuk">Her cümleye ve seçeneğe değişmeyen bir <code>[ID:…]</code> anahtarı ekler. Yazı sonradan değişse de çevirisi kaybolmaz.</span></div>
+	<div class="aktarim-satir"><label class="kucuk">Yazıldığı dil <input id="aktarim-kaynak-dil" placeholder="tr" spellcheck="false" size="5"></label><label class="kucuk">Çevrilecek diller <input id="aktarim-diller" placeholder="en, de" spellcheck="false"></label><button id="btn-ceviri-csv">Çeviri tablosu (CSV)…</button></div>
+	<p class="kucuk uyari-notu">Oyun motorunun yerelleştirme ayarlarında yedek dili (fallback) yazıldığı dile ayarla. Yoksa henüz çevrilmemiş satırlarda oyuncu yazı yerine kimliği görür.</p>
+	<div class="aktarim-satir"><button id="btn-ceviri-al">Çeviriyi geri al (CSV)…</button><label class="kucuk">Dil <input id="aktarim-al-dil" placeholder="en" spellcheck="false" size="5"></label><span class="kucuk">Tablodaki bir dilin sütununu belgeye yazar. Önce belgenin bir kopyasını al.</span></div>
+	<h3>Seslendirme</h3>
+	<div class="aktarim-satir"><button id="btn-ses-word">Seslendirme senaryosu (Word)…</button><button id="btn-ses-csv">Seslendirme listesi (CSV)…</button><span class="kucuk">Her karakterin replikleri ayrı, numaralı, ses dosyasının adıyla.</span></div>
+	<h3>Başka diyalog araçları</h3>
+	<div class="aktarim-satir"><button id="btn-ink">Ink (.ink)…</button><button id="btn-yarn">Yarn Spinner (.yarn)…</button><span class="kucuk">Seçenekler, koşullar, değişkenler ve komutlar çevrilir; çevrilemeyen satırlar yorum olarak kalır.</span></div>
+	<div class="dialog-dugmeler"><button id="btn-aktarim-kapat" class="ana">Kapat</button></div>
+</dialog>
+
+<dialog id="geri-bildirim">
+	<h2>Geri bildirim</h2>
+	<p class="kucuk">Bir hata mı buldun, bir fikrin mi var? Yaz, okuyorum.</p>
+	<div class="ayar-alanlari">
+		<label>Konu
+			<select id="gb-tur">
+				<option value="hata">Hata</option>
+				<option value="oneri">Öneri</option>
+				<option value="genel">Genel</option>
+			</select>
+		</label>
+		<label>Adın (isteğe bağlı) <input id="gb-ad" maxlength="80"></label>
+		<label>Sana dönebilmem için e-posta adresin (isteğe bağlı) <input id="gb-eposta" type="email" maxlength="254" spellcheck="false"></label>
+		<label>Mesajın <textarea id="gb-mesaj" rows="7" maxlength="5000" placeholder="Ne oldu, ne bekliyordun? En az 10 harf."></textarea></label>
+		<label class="satir"><input type="checkbox" id="gb-sistem" checked> <span>Sürüm ve sistem bilgisini ekle</span></label>
+	</div>
+	<p class="kucuk">Gönder'e basınca e-posta programın hazır bir iletiyle açılır; uygulama kendisi hiçbir şey göndermez. E-posta programın yoksa doğrudan şu adrese yaz: <code id="gb-adres"></code> <button id="btn-gb-kopyala" class="mini" title="Adresi kopyala">Kopyala</button></p>
+	<div class="dialog-dugmeler"><button id="btn-gb-iptal">Vazgeç</button><button id="btn-gb-gonder" class="ana">Gönder</button></div>
+</dialog>
+
 <dialog id="ayarlar">
 	<label class="dil-sec">Dil <select id="ayar-dil"></select></label>
 	<h2>Yedekler</h2>
@@ -169,8 +208,12 @@
 <script src="../ortak/cekirdek.js"></script>
 <script src="../ortak/bicimler/dialogue.js"></script>
 <script src="../ortak/dal-agaci.js"></script>
+<script src="../ortak/etiketler.js"></script>
+<script src="../ortak/aktarim.js"></script>
 <script src="kisayollar.js"></script>
 <script src="panel.js"></script>
+<script src="bul.js"></script>
+<script src="karsilastir.js"></script>
 <script src="uygulama.js"></script>
 </body>
 </html>
