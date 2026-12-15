@@ -254,9 +254,10 @@ button.mini { padding: 0 6px; font-size: 11.5px; line-height: 19px; border-radiu
 #btn-bagla.bagli { border-color: var(--yesil); color: var(--yesil); font-weight: 600; }
 #btn-bagla.bagli::before { content: "● "; }
 
-#panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#panel { flex: 1; display: flex; flex-direction: column; min-height: 0; user-select: none; }
+#panel input, #panel textarea, #panel [contenteditable] { user-select: text; }
 .tuval {
-	flex: 1.3; position: relative; overflow: hidden; cursor: grab; touch-action: none; min-height: 200px;
+	flex: 1.3; position: relative; overflow: hidden; cursor: grab; touch-action: none; min-height: 200px; user-select: none;
 	background-color: var(--tuval);
 	background-image: radial-gradient(circle, var(--tuval-nokta) 1.1px, transparent 1.3px);
 	background-size: 20px 20px;
@@ -299,7 +300,9 @@ button.mini { padding: 0 6px; font-size: 11.5px; line-height: 19px; border-radiu
 .dugum .port.ortuk { border-style: dashed; }
 .dugum .port .p-yazi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
 .dugum .port .p-son { font-size: 10.5px; color: var(--kursun); font-weight: 500; }
-.dugum .port .p-dugmeler { display: none; gap: 2px; }
+/* Düğmeler yazının yerini kaydırmasın diye kutunun üstünde yüzer */
+.dugum .port .p-dugmeler { display: none; gap: 2px; position: absolute; right: -6px; top: -13px; z-index: 3; padding: 1px; border-radius: 5px; background: var(--yuzey); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.dugum .port .p-dugmeler button { line-height: 16px; padding: 0 5px; }
 .dugum .port:hover .p-dugmeler { display: flex; }
 .dugum .port .nokta { position: absolute; left: 50%; bottom: -11px; margin-left: -7px; width: 14px; height: 14px; border-radius: 50%; background: var(--dugum-cizgi); border: 2px solid var(--yuzey); box-shadow: 0 0 0 1px var(--dugum-cizgi); cursor: crosshair; z-index: 2; }
 .dugum .port-secenek .nokta { background: var(--secenek); box-shadow: 0 0 0 1px var(--secenek); }

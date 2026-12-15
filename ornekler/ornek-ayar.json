@@ -1,7 +1,7 @@
 {
 	"_aciklama": "Örnek diyalog ayarları. Wordbough'da Dallar paneli > Ayarlar > Ayar dosyasından al ile seç. Kendi oyununa göre değiştir.",
 	"karakterler": ["Ada", "Kuzgun", "Bekçi"],
-	"ifadeler": ["normal", "mutlu", "uzgun", "sasirmis", "kizgin"],
+	"ifadeler": ["normal", "mutlu", "uzgun", "sasirmis", "kizgin", "korkmus"],
 	"yonler": ["asagi", "yukari", "sol", "sag"],
 	"degisken_oneki": "hikaye",
 	"portre_klasoru": "portreler",

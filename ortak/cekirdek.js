@@ -46,7 +46,7 @@
 	// ayar dosyasından gelir (örnek: ornekler/ornek-ayar.json).
 	const VARSAYILAN_AYAR = {
 		karakterler: [],
-		ifadeler: ["normal", "mutlu", "uzgun", "sasirmis", "kizgin"],
+		ifadeler: ["normal", "mutlu", "uzgun", "sasirmis", "kizgin", "korkmus"],
 		yonler: ["asagi", "yukari", "sol", "sag"],
 		portre_klasoru: "",
 		diyalog_klasoru: "",
@@ -864,7 +864,22 @@
 	}
 
 	/** Dosyanın sonuna yeni bir düğüm (başlık) ekler. Dönüş: başlığın adı. */
+	/**
+	 * Düğümün örtük (yazılmamış, alttaki başlığa akan) çıkışlarını şimdiki hedefleriyle yazıya döker.
+	 * Böylece dosyaya düğüm eklenince ya da silinince başka bir düğüme kendiliğinden bağlanmaz.
+	 */
+	function akisiSabitle(b, ad, ayar) {
+		for (let tur = 0; tur < 20; tur++) {
+			const n = grafKur(b).dugumler.find((x) => x.ad === ad);
+			const p = n && n.portlar.find((x) => x.ortuk);
+			if (!p) return;
+			hedefAyarla(b, n, p, p.hedef, ayar);
+		}
+	}
+
 	function dugumEkle(b, ayar, ad, karakter) {
+		const sonDugum = grafKur(b).dugumler.filter((x) => x.ad).pop();
+		if (sonDugum) akisiSabitle(b, sonDugum.ad, ayar);
 		const mevcut = new Set(basliklar(b));
 		let n = 1, yeni = ad || "dugum_1";
 		while (mevcut.has(yeni)) yeni = (ad || "dugum") + "_" + ++n;
@@ -994,7 +1009,7 @@
 	const api = {
 		ceviri: null,
 		bicimKaydet, bicimBul, bicimler, varsayilanBicim, bicimSec,
-		grafKur, hedefAyarla, secenekEkle, kosulEkle, portSil, dugumEkle, dugumlereAyir,
+		grafKur, hedefAyarla, secenekEkle, kosulEkle, portSil, dugumEkle, akisiSabitle, dugumlereAyir,
 		VARSAYILAN_AYAR, ayarBirlestir,
 		baytCoz, baytYap,
 		dosyaAdi, degerOku, degerYaz, tirnakla, sayiMi, argumanAyir,

@@ -90,7 +90,7 @@ Hepsi **⚙ Ayarlar → Kısayollar**'dan değiştirilebilir: atamaya tıkla, ye
 | Düğümden dene | Ctrl + sağ tık |
 | Boşlukta yeni düğüm | Çift tık |
 
-Düz sol tık seçmek, taşımak ve kaydırmak için ayrılmıştır.
+Düz sol tık seçmek ve kaydırmak için ayrılmıştır; düğümü taşımak için Shift basılı tutup sürükle.
 
 ## Güncellemeler
 
@@ -261,7 +261,7 @@ All of them can be changed in **⚙ Settings → Shortcuts**: click a shortcut, 
 | Play from node | Ctrl + right click |
 | New node on empty space | Double click |
 
-A plain left click is reserved for selecting, moving and panning.
+A plain left click is reserved for selecting and panning; hold Shift and drag to move a node.
 
 ### Updates
 

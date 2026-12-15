@@ -248,6 +248,29 @@ async function main() {
 		kontrol(s[0] === "Git" && s[1] === "Kal (biter) (tutmuyor) [kapalı]", "[if x /] yazımı doğru hesaplandı: " + s.join(" | "));
 		await js(`(() => { const id = Masa.D.bolum; Masa.D.belge.diyaloglar[id].metin = ${JSON.stringify(asilMetin)}; Masa.bolumAc(id); Masa.panel.oynat = null; Masa.panel.sec("baslangic"); return true; })()`); await bekle(300);
 
+		// Yanlışlıkla eklenen seçenek satırı × ile silinir, geri al ile döner
+		const secSayisi = () => js(`document.querySelectorAll("#panel .satir-duzen.t-secenek").length`);
+		const sec0 = await secSayisi();
+		await js(`document.querySelectorAll("#panel .satir-duzen.t-secenek .secenek-sil")[${0}].click()`); await bekle(300);
+		const sec1 = await secSayisi();
+		await js(`Masa.panel.geriAl()`); await bekle(300);
+		kontrol(sec0 > 0 && sec1 === sec0 - 1 && await secSayisi() === sec0, `seçenek × ile silindi ve geri alındı (${sec0}→${sec1}→${await secSayisi()})`);
+
+		kontrol(await js(`(() => { const d = document.querySelector(".dugum .port .p-dugmeler"); return !!d && getComputedStyle(d).position === "absolute" && getComputedStyle(document.querySelector(".tuval")).userSelect === "none" && getComputedStyle(document.querySelector(".tuval-ipucu")).userSelect === "none" && getComputedStyle(document.querySelector("#panel .duzen-ust")).userSelect === "none"; })()`), "çıkış düğmeleri kutuyu kaydırmıyor, tuvalde yazı seçilmiyor");
+
+		// Düğüm üstünde düz sürükleme kaydırır, düğümü taşımaz; Shift ile taşır
+		const surukleSonuc = await js(`(() => {
+			const p = Masa.panel, d = document.querySelector(".dugum[data-ad]"), ad = d.dataset.ad, r = d.querySelector(".d-baslik").getBoundingClientRect();
+			const bas = { ...p.konum[ad] }, kam = p.kamera.x;
+			const at = (tur, x, y, shift) => (tur === "pointerdown" ? d.querySelector(".d-baslik") : window).dispatchEvent(new PointerEvent(tur, { bubbles: true, clientX: x, clientY: y, button: 0, shiftKey: shift, pointerId: 1 }));
+			const x = r.left + 10, y = r.top + 5;
+			at("pointerdown", x, y, false); at("pointermove", x + 40, y + 20, false); at("pointerup", x + 40, y + 20, false);
+			const duzKaydi = p.kamera.x - kam, duzTasidi = p.konum[ad].x !== bas.x;
+			at("pointerdown", x, y, true); at("pointermove", x + 40, y + 20, true); at("pointerup", x + 40, y + 20, true);
+			return { duzKaydi, duzTasidi, shiftTasidi: p.konum[ad].x !== bas.x };
+		})()`);
+		kontrol(Math.round(surukleSonuc.duzKaydi) === 40 && !surukleSonuc.duzTasidi && surukleSonuc.shiftTasidi, "düz sürükleme kaydırdı, Shift + sürükleme düğümü taşıdı: " + JSON.stringify(surukleSonuc));
+
 		// Eski sürüm için: şimdiki kaydı eski bir tarihle "eski" klasörüne koy
 		await js("Masa.kaydet(true)");
 		const dosya = (await js(`Masa.D.ad`)) + UZANTI;

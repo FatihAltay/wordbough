@@ -70,7 +70,7 @@
 				el("button", { title: "Düğümleri yukarıdan aşağı yeniden diz", onclick: () => { this.konum = {}; this.ciz(); this.sigdir(); this.degisti(false); } }, "Diz"),
 				el("button", { title: "Hepsini görecek kadar uzaklaş", onclick: () => this.sigdir() }, "Sığdır"),
 				el("button", { title: "Geri al", onclick: () => this.geriAl() }, "↶"));
-			this.ipucu = el("div", { class: "tuval-ipucu" }, "Noktayı sürükle: düğüme bırak = bağla, boşluğa bırak = yeni düğüm");
+			this.ipucu = el("div", { class: "tuval-ipucu" }, "Sürükle: kaydır. Shift + sürükle: düğümü taşı. Noktayı sürükle: düğüme bırak = bağla, boşluğa bırak = yeni düğüm");
 			this.tuval.append(this.ic, this.araclar, this.ipucu);
 			this.duzen = el("div", { class: "dugum-duzen" });
 			this.kap.append(this.tuval, this.duzen);
@@ -170,7 +170,7 @@
 			const e = el("div", { class: "dugum" + (this.secili === ad ? " secili" : "") + (n.gelen === 0 && n.ad ? " baslangic" : "") + (bilgi.etiket ? " etiketli" : ""), "data-ad": ad,
 				style: bilgi.etiket ? `--etiket-renk:${E.renk(bilgi.etiket)}` : null });
 			e.append(el("div", { class: "giris" }));
-			const bas = el("div", { class: "d-baslik", title: "Sürükleyerek taşı" },
+			const bas = el("div", { class: "d-baslik", title: "Shift + sürükle: taşı" },
 				n.gelen === 0 && n.ad ? el("span", { class: "rozet" }, "Başlangıç") : "",
 				el("span", { class: "ad" }, n.ad || "(adsız)"),
 				bilgi.etiket ? el("span", { class: "etiket-rozet", title: "Etiket" }, el("span", null, bilgi.etiket)) : "",
@@ -206,7 +206,8 @@
 				el("button", { class: "mini", disabled: !["git", "akis", "secenek"].includes(n.bitis), onclick: (ev) => { ev.stopPropagation(); this.anlikVe(() => C.secenekEkle(this.belge, n, this.ayar())); } }, "+ seçenek"),
 				el("button", { class: "mini", disabled: !["git", "akis", "kosul"].includes(n.bitis), onclick: (ev) => { ev.stopPropagation(); this.anlikVe(() => C.kosulEkle(this.belge, n, this.ayar(), this.ayar().degisken_oneki + ".olay")); } }, "+ koşul")));
 			e.addEventListener("pointerdown", (ev) => { if (!ev.target.closest("button, .nokta")) this.sec(ad); });
-			bas.addEventListener("pointerdown", (ev) => { if (!ev.target.closest("button")) this.tasi(ev, ad); });
+			// Düz sürükleme tuvali kaydırır; düğümü taşımak için Shift basılı tutulur
+			e.addEventListener("pointerdown", (ev) => { if (ev.button === 0 && ev.shiftKey && !ev.target.closest("button, .nokta, input, select")) { ev.stopPropagation(); this.tasi(ev, ad); } });
 			return e;
 		}
 
@@ -323,8 +324,11 @@
 
 		tuvalOlaylari() {
 			this.tuval.addEventListener("pointerdown", (ev) => {
-				if (ev.target.closest(".dugum, .tuval-araclari")) return;
-				const b = { x: ev.clientX, y: ev.clientY, cx: this.kamera.x, cy: this.kamera.y };
+				if (ev.button !== 0 && ev.button !== 1) return;
+				if (ev.target.closest(".tuval-araclari, button, .nokta, input, select")) return;
+				ev.preventDefault();
+				getSelection().removeAllRanges();
+				const b ={ x: ev.clientX, y: ev.clientY, cx: this.kamera.x, cy: this.kamera.y };
 				this.tuval.classList.add("kayiyor");
 				const h = (m) => { this.kamera.x = b.cx + m.clientX - b.x; this.kamera.y = b.cy + m.clientY - b.y; this.kamerayiUygula(); };
 				const bit = () => { this.tuval.classList.remove("kayiyor"); removeEventListener("pointermove", h); removeEventListener("pointerup", bit); };
@@ -564,8 +568,17 @@
 
 		dugumSil(ad) {
 			if (!confirm(`“${ad}” düğümü silinsin mi? Buraya gelen bağlantılar boşta kalır.`)) return;
-			const n = this.graf.adlar.get(ad);
-			this.anlikVe(() => { C.blokSil(this.belge, n.bas); delete this.konum[ad]; });
+			this.anlikVe(() => {
+				// Üstteki düğüm buraya kendiliğinden akıyorsa, silinince alttakine akmasın: orada bitsin
+				const sira = C.grafKur(this.belge).dugumler, k = sira.findIndex((x) => x.ad === ad), once = sira[k - 1];
+				if (once) for (let i = 0; i < 20; i++) {
+					const o = C.grafKur(this.belge).dugumler[k - 1], p = o.portlar.find((x) => x.ortuk && x.hedef === ad);
+					if (!p) break;
+					C.hedefAyarla(this.belge, o, p, "END", this.ayar());
+				}
+				const n = C.grafKur(this.belge).dugumler.find((x) => x.ad === ad);
+				C.blokSil(this.belge, n.bas); delete this.konum[ad];
+			});
 		}
 
 		sec(ad) {
@@ -688,7 +701,8 @@
 				const atla = C.satirIciAtlamalar(s.metin)[0];
 				const { yazi, kimlik } = kimlikAyir(s.metin.replace(/\s*=><? [^\[\]]*?\s*(?=$|\[)/, ""));
 				sat.append(el("span", { class: "rozet-secenek" }, "Seçenek"), metinKutusu(yazi, "Oyuncunun seçeceği cevap", (v) => guncelle({ metin: v + kimlik + (atla ? " => " + atla : "") })), kimlikRozeti(kimlik),
-					el("span", { class: "hedef-yazi" }, atla ? "→ " + atla : ""));
+					el("span", { class: "hedef-yazi" }, atla ? "→ " + atla : ""),
+					el("span", { class: "satir-dugme" }, el("button", { class: "mini secenek-sil", title: "Seçeneği sil", onclick: () => this.anlikVe(() => C.blokSil(this.belge, i)) }, "×")));
 			} else if (s.tur === "kosul") {
 				if (s.kosulTur === "else") sat.append(el("span", { class: "rozet-kosul" }, "Değilse"));
 				else sat.append(el("span", { class: "rozet-kosul" }, s.kosulTur === "if" ? "Eğer" : "Değilse eğer"), metinKutusu(s.kosul, "ör. hikaye.anahtar_bulundu", (v) => guncelle({ kosul: v })));

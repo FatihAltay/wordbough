@@ -82,3 +82,14 @@ test("blokTasi: satır başlığın ya da etiket satırlarının üstüne çıka
 	assert.equal(C.blokTasi(c, k, -1), k - 1);
 	assert.equal(C.belgeYaz(c), ["~ a", "# @etiket: bitti", "Ada: İki.", "Ada: Bir.", ""].join("\n"));
 });
+
+test("yeni düğüm eklenince en alttaki boş düğüm ona kendiliğinden bağlanmaz", () => {
+	const ayar = C.VARSAYILAN_AYAR || {};
+	const b = C.belgeOku(["~ a", "Ada: Merhaba.", "=> b", "", "~ b", "Ada: Boş düğüm.", ""].join("\n"));
+	const once = C.grafKur(b).dugumler.find((x) => x.ad === "b").portlar.map((p) => p.hedef);
+	const yeni = C.dugumEkle(b, Object.assign({ karakterler: ["Ada"] }, ayar));
+	const sonra = C.grafKur(b).dugumler.find((x) => x.ad === "b").portlar.map((p) => p.hedef);
+	assert.deepEqual(once, ["END"]);
+	assert.deepEqual(sonra, ["END"]);
+	assert.ok(yeni && C.basliklar(b).includes(yeni));
+});

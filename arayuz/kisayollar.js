@@ -78,7 +78,8 @@
 
 	/** Düz sol tık ve düz sol sürükleme ayrılmıştır. */
 	function gecersiz(atama, tur) {
-		if ((tur === "tik" || tur === "surukle") && atama === "Sol") return t("Düz sol tık seçmek ve taşımak için ayrılmış; Ctrl, Shift ya da Alt ile birlikte kullan.");
+		if ((tur === "tik" || tur === "surukle") && atama === "Sol") return t("Düz sol tık seçmek ve kaydırmak için ayrılmış; Ctrl, Shift ya da Alt ile birlikte kullan.");
+		if (tur === "surukle" && atama === "Shift+Sol") return t("Shift + sol sürükleme düğüm taşımak için ayrılmış.");
 		if (tur === "surukle" && /Çift /.test(atama)) return t("Sürüklemeye çift tık atanamaz.");
 		return null;
 	}
