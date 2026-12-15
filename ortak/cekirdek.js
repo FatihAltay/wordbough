@@ -423,6 +423,11 @@
 
 		let onceki = null; // boş/yorum olmayan son satır
 		let ilkBaslikGoruldu = false;
+		const kosulDenetle = (i, kosul) => {
+			const sorun = kosulSorunu(kosul);
+			if (sorun === "cumle") ekle(i, "hata", "Bu koşul düz bir cümle; oyun bu diyaloğu açamaz. Olaya çevir ya da nota dönüştür.", "olay");
+			else if (sorun === "harf") ekle(i, "hata", "Koşuldaki adda Türkçe harf var (ı, ş, ğ, ü, ö, ç); oyun bu adı okuyamaz.", "harf");
+		};
 		const hedefKontrol = (i, hedef) => {
 			if (!hedef) { ekle(i, "hata", "Nereye gidileceği yazılmamış."); return; }
 			if ((bicim.bitisHedefleri || ["END"]).includes(hedef)) return;
@@ -457,6 +462,9 @@
 					ekle(i, "hata", `"${s.kosulTur === "else" ? "Değilse" : "Değilse eğer"}" satırının hemen üstünde (aynı hizada) bir "Eğer" olmalı.`);
 			}
 			if (s.tur === "kosul" && s.kosulTur !== "else" && !s.kosul) ekle(i, "hata", "Koşul boş.");
+			if (s.tur === "kosul" && s.kosulTur !== "else") kosulDenetle(i, s.kosul);
+			if (s.tur === "secenek") { const m = /\[if\s+(.*?)\s*\/?\]/.exec(s.metin || ""); if (m) kosulDenetle(i, m[1]); }
+			if (s.tur === "degisken" && /[^\x00-\x7f]/.test(s.ad || "")) ekle(i, "hata", "Değişkenin adında Türkçe harf var (ı, ş, ğ, ü, ö, ç); oyun bu adı okuyamaz.", "harf");
 			if (kapsayiciMi(s)) {
 				let k = i + 1;
 				while (k < L.length && (L[k].tur === "bos" || L[k].tur === "yorum")) k++;
@@ -470,6 +478,7 @@
 			}
 			if (s.tur === "anlatici") {
 				if (!s.metin.trim()) ekle(i, "uyari", "Cümle boş.");
+				else if (/^[^\s:\[\]{}()]+(?: [^\s:\[\]{}()]+)?:$/u.test(s.metin.trim())) ekle(i, "uyari", `Konuşanın adı var ama cümle boş ("${s.metin.trim()}"). Oyunda anlatıcı bunu söyler.`);
 			}
 			if (s.tur === "secenek") {
 				for (const h of satirIciAtlamalar(s.metin)) hedefKontrol(i, h);
@@ -517,8 +526,7 @@
 		if (adli.length > 1) {
 			const ulasilan = new Set();
 			let dinamik = false;
-			const ilk = graf.dugumler[0];
-			const kuyruk = [ilk];
+			const kuyruk = [graf.dugumler[0], ...girisler(b).map((g) => graf.adlar.get(g.ad)).filter(Boolean)];
 			const hamAtlamalar = (n) => {
 				const h = [];
 				for (let i = n.bas; i < n.son; i++) if (L[i].tur === "ham") for (const m of String(L[i].ham).matchAll(/=><?\s+([A-Za-z_][\w/]*)/g)) h.push(m[1]);
@@ -532,9 +540,34 @@
 				if (hedefler.some((h) => /\{\{/.test(h || ""))) dinamik = true; // hedefi oyunda hesaplanan atlama
 				for (const h of hedefler) if (graf.adlar.has(h)) kuyruk.push(graf.adlar.get(h));
 			}
+			// Yalnız kendisine hiçbir yerden gelinmeyen düğümler söylenir; ötekiler onların devamıdır.
 			if (!dinamik) for (const n of adli) {
-				if (!ulasilan.has(n)) ekle(n.baslikSatiri, "bilgi", `"${n.ad}" düğümüne başlangıçtan hiçbir yol gelmiyor. Oyun bu başlığı doğrudan açmıyorsa bu kısım hiç görünmez.`);
+				if (!ulasilan.has(n) && n.gelen === 0) ekle(n.baslikSatiri, "bilgi", `"${n.ad}" düğümüne başlangıçtan hiçbir yol gelmiyor. Oyun konuşmayı buradan başlatacaksa "Giriş" olarak işaretle; yoksa bu kısım hiç görünmez.`, "giris");
 			}
+			// Birbirine dönen ama başlangıçtan ulaşılmayan kümeler: söylenen kopuk düğümlerden gidilemeyen her kümenin ilki
+			if (!dinamik) {
+				const gorulen = new Set(ulasilan);
+				const gez = (n) => {
+					const kuyruk2 = [n];
+					while (kuyruk2.length) {
+						const x = kuyruk2.shift();
+						if (!x || gorulen.has(x)) continue;
+						gorulen.add(x);
+						for (const h of [...x.portlar.map((p) => p.hedef), ...x.icBaglantilar.map((p) => p.hedef), ...hamAtlamalar(x)]) if (graf.adlar.has(h)) kuyruk2.push(graf.adlar.get(h));
+					}
+				};
+				for (const n of adli) if (!ulasilan.has(n) && n.gelen === 0) gez(n);
+				for (const n of adli) if (!gorulen.has(n)) {
+					ekle(n.baslikSatiri, "bilgi", `"${n.ad}" düğümüne başlangıçtan hiçbir yol gelmiyor. Oyun konuşmayı buradan başlatacaksa "Giriş" olarak işaretle; yoksa bu kısım hiç görünmez.`, "giris");
+					gez(n);
+				}
+			}
+		}
+		// Bütün dalları aynı yere giden koşullar
+		for (const n of graf.dugumler) {
+			const k = n.portlar.filter((p) => p.tur === "kosul" || p.tur === "degilse_yok");
+			if (k.length > 1 && new Set(k.map((p) => p.hedef)).size === 1 && k[0].satir !== undefined)
+				ekle(k[0].satir, "uyari", "Bu koşulun bütün dalları aynı yere gidiyor; koşul hiçbir şeyi değiştirmiyor.");
 		}
 		// Değişkenler: okunan ama bu diyalogda hiç atanmayan
 		const r = new RegExp("\\b" + regexKacis(onekAdi) + "\\.([\\p{L}_][\\p{L}\\p{N}_]*)", "gu");
@@ -552,8 +585,13 @@
 				oku(String(s.ham).replace(atamaRe, ""), i);
 			}
 		});
+		const tanimli = olaylar(b);
 		for (const [ad, i] of okunan) {
-			if (!atanan.has(ad)) ekle(i, "bilgi", `"${onekAdi}.${ad}" okunuyor ama bu diyalogda hiç atanmıyor. Başka bir diyalog ya da oyun atamıyorsa hep boş (false) kalır.`);
+			if (atanan.has(ad)) continue;
+			const o = tanimli.get(ad);
+			if (o && o.oyun) continue;
+			if (o) ekle(i, "bilgi", `"${o.etiket}" olayı bu diyalogda hiç olmuyor. Başka bir diyalogda olmuyorsa "Oyundan gelir" diye işaretle; yoksa hep "olmadı" sayılır.`, "oyun:" + ad);
+			else ekle(i, "bilgi", `"${onekAdi}.${ad}" okunuyor ama bu diyalogda hiç atanmıyor. Başka bir diyalog ya da oyun atamıyorsa hep boş (false) kalır.`);
 		}
 	}
 
@@ -639,6 +677,212 @@
 		const v = veya();
 		if (p < t.length) throw new Error("fazla");
 		return v;
+	}
+
+	// --- Olaylar ve girişler ------------------------------------------------------------
+	//
+	// Olay: oyunun hatırladığı, adı düz Türkçe olan bir şey ("Sincap ayrılığı anlattı").
+	// Dosyada bir hikâye değişkenidir (hikaye.sincap_ayriligi_anlatti = true); düz adı
+	// başlıkların üstündeki bir not satırında durur, oyun motoru bunu okumaz:
+	//   # @olay: sincap_ayriligi_anlatti = Sincap ayrılığı anlattı
+	//   # @olay: pesinden_kostu = Fatih'in peşinden koştu | oyun     ("| oyun": oyun kodu koyar)
+	// Giriş: oyunun konuşmayı başlatabildiği başlık. Başlığın altındaki not satırı:
+	//   ~ sincap
+	//   # @giris: Sincapla konuşunca
+
+	const AYRILMIS = new Set(["not", "and", "or", "in", "null", "self", "true", "false", "if", "elif", "else", "while", "match", "when"]);
+	const OLAY_RE = /^@olay:\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*(\|\s*oyun\s*)?$/;
+	const GIRIS_RE = /^@giris:\s?(.*)$/;
+
+	/** Oyunun kabul ettiği değişken adı: Türkçe harfsiz, küçük harf, _ ile. "Fatih'in peşinden koştu" → "fatihin_pesinden_kostu" */
+	function asciiAd(metin, enFazla) {
+		let s = String(metin || "").replace(/[ıİşŞğĞçÇöÖüÜ]/g, (h) => TR[h]).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+		s = s.replace(/['’`]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+		if (enFazla && s.length > enFazla) s = s.slice(0, enFazla).replace(/_[^_]*$/, "") || s.slice(0, enFazla);
+		if (!s) s = "olay";
+		if (/^\d/.test(s)) s = "_" + s;
+		// Oyunun ifade dilinde ayrılmış kelimeler değişken adı olamaz ("Not" → "not" koşulu bozar)
+		if (AYRILMIS.has(s)) s += "_";
+		return s;
+	}
+
+	/** Metindeki olay tanımları (bütün belgeden toplanabilsin diye düz metinden de okunur). Map(ad → { etiket, oyun }) */
+	function olaylariBul(metin) {
+		const m = new Map();
+		for (const satir of String(metin || "").split(/\r?\n/)) {
+			const x = /^\s*#\s*(@olay:.*)$/.exec(satir);
+			const o = x && OLAY_RE.exec(x[1].trim());
+			if (o && !m.has(o[1])) m.set(o[1], { etiket: o[2] || o[1].replace(/_/g, " "), oyun: !!o[3] });
+		}
+		return m;
+	}
+
+	/** Belgedeki olay tanım satırları: Map(ad → { etiket, oyun, satir }) */
+	function olaylar(b) {
+		const m = new Map();
+		b.satirlar.forEach((s, i) => {
+			if (s.tur !== "yorum") return;
+			const o = OLAY_RE.exec(String(s.metin || "").trim());
+			if (o && !m.has(o[1])) m.set(o[1], { etiket: o[2] || o[1].replace(/_/g, " "), oyun: !!o[3], satir: i });
+		});
+		return m;
+	}
+
+	/** Olayın tanımını yazar ya da günceller. Yeni tanımlar dosyanın en üstündeki not satırlarına eklenir. */
+	function olayYaz(b, ad, etiket, oyun, ayar) {
+		const metin = `@olay: ${ad} = ${String(etiket || ad).replace(/[\r\n|]+/g, " ").replace(/\s+/g, " ").trim()}${oyun ? " | oyun" : ""}`;
+		const var_ = olaylar(b).get(ad);
+		if (var_) { if (b.satirlar[var_.satir].metin !== metin) satirGuncelle(b.satirlar[var_.satir], { metin }); return; }
+		let k = 0;
+		while (k < b.satirlar.length && b.satirlar[k].tur === "yorum" && OLAY_RE.test(String(b.satirlar[k].metin || "").trim())) k++;
+		satirEkle(b, k, [yeniSatir("yorum", { metin }, 0, ayar)]);
+	}
+
+	/** Düz addan olay adı bulur ya da yeni bir ad üretir (var olanlarla çakışmadan). */
+	function olayAdiBul(b, etiket, digerleri) {
+		const hepsi = new Map([...(digerleri || new Map()), ...olaylar(b)]);
+		const sade = (x) => String(x).replace(/\s+/g, " ").trim().toLocaleLowerCase("tr");
+		const ayni = [...hepsi].find(([, o]) => sade(o.etiket) === sade(etiket));
+		if (ayni) return ayni[0];
+		const kok = asciiAd(etiket, 40);
+		let ad = kok, n = 2;
+		while (hepsi.has(ad)) ad = kok + "_" + n++;
+		return ad;
+	}
+
+	/** Başlığın giriş etiketi (yoksa ""). */
+	function girisEtiketi(b, baslikIndeksi) {
+		const L = b.satirlar;
+		for (let i = baslikIndeksi + 1; i < L.length && L[i].tur === "yorum"; i++) {
+			const m = GIRIS_RE.exec(String(L[i].metin || "").trim());
+			if (m) return m[1].trim() || L[baslikIndeksi].ad;
+		}
+		return "";
+	}
+
+	/** Girişler: işaretli başlıklar. Hiç işaret yoksa ilk başlık. [{ ad, etiket, satir, isaretli }] */
+	function girisler(b) {
+		const g = [];
+		b.satirlar.forEach((s, i) => { if (s.tur === "baslik") { const e = girisEtiketi(b, i); if (e) g.push({ ad: s.ad, etiket: e, satir: i, isaretli: true }); } });
+		const ilk = b.satirlar.findIndex((s) => s.tur === "baslik");
+		if (ilk >= 0 && !g.some((x) => x.satir === ilk)) g.unshift({ ad: b.satirlar[ilk].ad, etiket: "", satir: ilk, isaretli: false });
+		return g;
+	}
+
+	/**
+	 * Basit koşul: olaylar "ve" ya da "veya" ile (hepsi aynı bağlaçla), her biri olduysa/olmadıysa.
+	 * "hikaye.a and not hikaye.b" → { baglac: "and", terimler: [{ ad: "a", degil: false }, { ad: "b", degil: true }] }
+	 * Başka biçimdeki ifadeler için null.
+	 */
+	function kosulCoz(kosul, ayar) {
+		const onek = regexKacis((ayar && ayar.degisken_oneki) || "hikaye");
+		const k = String(kosul || "").trim();
+		if (!k) return null;
+		const parcalar = k.split(/\s+(and|or|&&|\|\|)\s+/);
+		const baglaclar = parcalar.filter((_, i) => i % 2 === 1).map((x) => (x === "&&" ? "and" : x === "||" ? "or" : x));
+		if (new Set(baglaclar).size > 1) return null;
+		const terimler = [];
+		for (let i = 0; i < parcalar.length; i += 2) {
+			const m = new RegExp("^(not\\s+|!\\s*)?" + onek + "\\.([A-Za-z_][A-Za-z0-9_]*)(?:\\s*==\\s*(true|false))?$").exec(parcalar[i].trim());
+			if (!m) return null;
+			terimler.push({ ad: m[2], degil: !!m[1] !== (m[3] === "false") });
+		}
+		return { baglac: baglaclar[0] || "and", terimler };
+	}
+
+	/** kosulCoz'un tersi. */
+	function kosulYaz(yapi, ayar) {
+		const onek = (ayar && ayar.degisken_oneki) || "hikaye";
+		return yapi.terimler.map((t) => (t.degil ? "not " : "") + onek + "." + t.ad).join(" " + (yapi.baglac === "or" ? "or" : "and") + " ");
+	}
+
+	/**
+	 * Koşul oyunun anlayacağı bir ifade değil mi? (düz bir cümle, kesme işareti, iki kelime yan yana…)
+	 * Dönüş: null (sorun yok), "cumle" (ifade değil), "harf" (değişken adında Türkçe harf var).
+	 */
+	function kosulSorunu(kosul) {
+		const k = String(kosul || "").trim();
+		if (!k) return null;
+		// Kelimeleri sırayla oku; tırnak açılıp kapanmıyorsa (fatih'in…) ya da iki ad yan yanaysa bu bir cümledir.
+		// Önizlemenin hesaplayamadığı ama oyunun anlayabileceği ifadeler ("a" in x, x % 2, x[0]) hata sayılmaz.
+		const r = /\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\d+(?:\.\d+)?|[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*|\S)/guy;
+		const ANAHTAR = new Set(["and", "or", "not", "in", "is", "true", "false", "null"]);
+		let m, onceki = null, harf = false;
+		while ((m = r.exec(k))) {
+			const x = m[1];
+			if (x === "'" || x === "\u2019" || x === '"') return "cumle"; // kapanmayan tırnak
+			const ad = /^[\p{L}_]/u.test(x) && !ANAHTAR.has(x);
+			if (ad && onceki === "ad") return "cumle";
+			if (ad && /[^\x00-\x7f]/.test(x)) harf = true;
+			onceki = ad ? "ad" : ANAHTAR.has(x) ? "anahtar" : /^["'\d]/.test(x) ? "deger" : x;
+			if (onceki === ")" || onceki === "]") onceki = "ad"; // f(x) y → yan yana
+		}
+		return harf ? "harf" : null;
+	}
+
+	/** Koşul yazısındaki baştaki "Eğer"i atar (yazar zaten "Eğer" diye başlatmışsa). */
+	function egerAt(metin) {
+		return String(metin || "").trim().replace(/^(eğer|eger|if)\s+/i, "");
+	}
+
+	/**
+	 * Düz cümleyle yazılmış koşulu olaya çevirir: cümle olayın düz adı olur, koşul "hikaye.<ad>" olur.
+	 * i: koşul satırı ya da [if …] koşullu seçenek. Dönüş: olayın adı (çevrilemediyse null).
+	 */
+	function olayaCevir(b, i, ayar, digerOlaylar) {
+		ayar = ayar || VARSAYILAN_AYAR;
+		const s = b.satirlar[i];
+		const onek = ayar.degisken_oneki || "hikaye";
+		let cumle, yaz;
+		if (s && s.tur === "kosul" && s.kosulTur !== "else") { cumle = s.kosul; yaz = (k) => satirGuncelle(s, { kosul: k }); }
+		else if (s && s.tur === "secenek") {
+			const m = /\[if\s+(.*?)\s*\/?\]/.exec(s.metin);
+			if (!m) return null;
+			cumle = m[1]; yaz = (k) => satirGuncelle(s, { metin: s.metin.replace(m[0], `[if ${k} /]`) });
+		} else return null;
+		const etiket = egerAt(cumle).replace(/\s+/g, " ");
+		if (!etiket) return null;
+		const ad = olayAdiBul(b, etiket, digerOlaylar);
+		yaz(onek + "." + ad);
+		if (!olaylar(b).has(ad)) {
+			const baska = digerOlaylar && digerOlaylar.get(ad);
+			olayYaz(b, ad, baska ? baska.etiket : etiket, baska ? baska.oyun : false, ayar);
+		}
+		return ad;
+	}
+
+	/** Türkçe harfli değişken adlarını oyunun okuyacağı adlara çevirir (bütün dosyada). Dönüş: değişen ad sayısı. */
+	function degiskenAdlariniDuzelt(b, ayar) {
+		ayar = ayar || VARSAYILAN_AYAR;
+		const onek = ayar.degisken_oneki || "hikaye";
+		const r = new RegExp("\\b" + regexKacis(onek) + "\\.([\\p{L}_][\\p{L}\\p{N}_]*)", "gu");
+		const eslesme = new Map();
+		// Var olan adlarla çakışmasın: "ışık" ile "isik" ayrı kalmalı
+		const kullanilan = new Set();
+		for (const s of b.satirlar) {
+			if (s.tur === "degisken" && s.ad) kullanilan.add(s.ad);
+			for (const m of [s.kosul, s.metin, s.deger, s.ham].filter(Boolean).join(" ").matchAll(r)) kullanilan.add(m[1]);
+		}
+		for (const ad of olaylar(b).keys()) kullanilan.add(ad);
+		const yeniAd = (ad) => {
+			if (!eslesme.has(ad)) {
+				const kok = asciiAd(ad);
+				let y = kok, n = 2;
+				while (kullanilan.has(y)) y = kok + "_" + n++;
+				kullanilan.add(y);
+				eslesme.set(ad, y);
+			}
+			return eslesme.get(ad);
+		};
+		const cevir = (metin) => String(metin).replace(r, (tam, ad) => (/[^\x00-\x7f]/.test(ad) ? onek + "." + yeniAd(ad) : tam));
+		for (const s of b.satirlar) {
+			if (s.tur === "kosul" && s.kosul) { const y = cevir(s.kosul); if (y !== s.kosul) satirGuncelle(s, { kosul: y }); }
+			else if (s.tur === "degisken") {
+				if (/[^\x00-\x7f]/.test(s.ad) && (!s.onek || s.onek === onek)) satirGuncelle(s, { ad: yeniAd(s.ad) });
+				const y = cevir(s.deger); if (y !== s.deger) satirGuncelle(s, { deger: y });
+			} else if ((s.tur === "secenek" || s.tur === "konusma" || s.tur === "anlatici") && s.metin) { const y = cevir(s.metin); if (y !== s.metin) satirGuncelle(s, { metin: y }); }
+		}
+		return eslesme.size;
 	}
 
 	// --- Ağaç (önizlemede oynatmak için) ---------------------------------------------
@@ -1018,6 +1262,7 @@
 		kapsayiciMi, blokSonu, satirEkle, blokSil, satirSil, blokTasi, ustuSabitMi, girintiDegistir,
 		incele, basliklar, satirIciAtlamalar, degiskenleriBul, esyalariBul, karakterleriBul,
 		ifadeHesapla, agacKur,
+		asciiAd, olaylariBul, olaylar, olayYaz, olayAdiBul, girisEtiketi, girisler, kosulCoz, kosulYaz, kosulSorunu, egerAt, olayaCevir, degiskenAdlariniDuzelt,
 	};
 	return api;
 });

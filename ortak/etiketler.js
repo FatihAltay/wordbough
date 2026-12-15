@@ -4,6 +4,7 @@
  *   ~ kapida
  *   # @etiket: taslak
  *   # @not: Ada'nın cevabı daha kısa olmalı
+ *   # @giris: Kapıyı çalınca          (oyun konuşmayı bu başlıktan başlatır)
  *   Ada: ...
  *
  * Oyun motoru yorumları okumaz; dosya bozulmaz. Düğüm silinince, taşınınca, çoğaltılınca
@@ -16,8 +17,8 @@
 })(typeof self !== "undefined" ? self : this, function () {
 	"use strict";
 
-	const ALANLAR = ["etiket", "not"];
-	const DESEN = /^@(etiket|not):\s?(.*)$/;
+	const ALANLAR = ["etiket", "not", "giris"];
+	const DESEN = /^@(etiket|not|giris):\s?(.*)$/;
 
 	/** Hazır etiketler ve renkleri. Başka bir ad da yazılabilir; rengi addan türetilir. */
 	const HAZIR = [
@@ -47,13 +48,13 @@
 	 */
 	function oku(b, baslikIndeksi) {
 		const L = b.satirlar;
-		const sonuc = { etiket: "", not: "", satirlar: {}, hepsi: { etiket: [], not: [] } };
+		const sonuc = { etiket: "", not: "", giris: "", satirlar: {}, hepsi: { etiket: [], not: [], giris: [] } };
 		if (!L[baslikIndeksi] || L[baslikIndeksi].tur !== "baslik") return sonuc;
 		for (let i = baslikIndeksi + 1; i < L.length && L[i].tur === "yorum"; i++) {
 			const m = DESEN.exec((L[i].metin || "").trim());
 			if (!m) continue;
 			sonuc.hepsi[m[1]].push(i);
-			if (!(m[1] in sonuc.satirlar)) { sonuc[m[1]] = m[2].trim(); sonuc.satirlar[m[1]] = i; }
+			if (!(m[1] in sonuc.satirlar)) { sonuc[m[1]] = m[2].trim() || (m[1] === "giris" ? L[baslikIndeksi].ad : ""); sonuc.satirlar[m[1]] = i; }
 		}
 		return sonuc;
 	}
@@ -66,7 +67,7 @@
 		while (k >= 0 && L[k].tur === "yorum") k--;
 		if (k < 0 || L[k].tur !== "baslik") return false;
 		const x = oku(b, k);
-		return x.satirlar.etiket === i || x.satirlar.not === i;
+		return x.satirlar.etiket === i || x.satirlar.not === i || x.satirlar.giris === i;
 	}
 
 	/**
@@ -87,21 +88,22 @@
 			if (i !== undefined) {
 				if (simdi[alan] !== deger) C.satirGuncelle(b.satirlar[i], { metin: `@${alan}: ${deger}` });
 			} else {
-				// Etiket hep önce, not sonra
+				// Sıra: etiket, not, giriş
 				let yer = baslikIndeksi + 1;
-				if (alan === "not" && simdi.satirlar.etiket !== undefined) yer = simdi.satirlar.etiket + 1;
+				const once = ALANLAR.slice(0, ALANLAR.indexOf(alan)).map((a) => simdi.satirlar[a]).filter((x) => x !== undefined);
+				if (once.length) yer = Math.max(...once) + 1;
 				C.satirEkle(b, yer, [C.yeniSatir("yorum", { metin: `@${alan}: ${deger}` }, 0, ayar)]);
 			}
 		}
 	}
 
-	/** Belgedeki bütün düğümlerin etiketleri: Map(başlık adı → { etiket, not }) */
+	/** Belgedeki bütün düğümlerin etiketleri: Map(başlık adı → { etiket, not, giris }) */
 	function hepsi(b) {
 		const m = new Map();
 		b.satirlar.forEach((s, i) => {
 			if (s.tur !== "baslik") return;
 			const x = oku(b, i);
-			if (x.etiket || x.not) m.set(s.ad, { etiket: x.etiket, not: x.not });
+			if (x.etiket || x.not || x.giris) m.set(s.ad, { etiket: x.etiket, not: x.not, giris: x.giris });
 		});
 		return m;
 	}

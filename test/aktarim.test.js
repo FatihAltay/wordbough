@@ -272,3 +272,88 @@ test("Ink/Yarn: seçenekte boşluklu başlığa atlama; [#etiket] çıktıya eti
 	assert.ok(ink.includes("+ [Git] #a") && ink.includes("-> son_durak ->"), ink);
 	assert.equal(A.gorunenMetin("Git => son durak"), "Git");
 });
+
+test("Ink/Yarn: girişler düğüm etiketi/yorum olur, olaylar bildirilir, düz yazı koşul koda yazılmaz", () => {
+	const m = [
+		"# @olay: sincap_anlatti = Sincap anlattı",
+		"# @olay: pesinden_kostu = Bekçinin peşinden koştu | oyun",
+		"~ bekci",
+		"# @giris: Bekçiyle konuşunca",
+		"if hikaye.pesinden_kostu",
+		"\t=> kovalama",
+		"if bir süre peşinden koşarsa",
+		"\tBekçi: Olmaz.",
+		"elif hikaye.sincap_anlatti",
+		"\tBekçi: Biliyorsun demek.",
+		"else",
+		"\tBekçi: Merhaba.",
+		"- Sor [if Sincap'la konuştuysa] => END",
+		"- Git => END",
+		"",
+		"~ kovalama",
+		"Bekçi: Kaçma!",
+		"=> END",
+		"",
+		"~ sincap",
+		"# @giris: Sincapla konuşunca",
+		"Sincap: Duydun mu?",
+		"$> hikaye.sincap_anlatti = true",
+		"=> END",
+	].join("\n");
+	const y = A.yarnYaz([{ ad: "x", metin: m }]);
+	assert.ok(/title: bekci\ntags: giris\ngiris: Bekçiyle konuşunca\n---\n<<declare/.test(y.metin), y.metin);
+	assert.ok(y.metin.includes("title: sincap\ntags: giris\ngiris: Sincapla konuşunca\n---"), y.metin);
+	assert.ok(!/title: kovalama\ntags/.test(y.metin), y.metin);
+	assert.ok(y.metin.includes("<<declare $hikaye_pesinden_kostu = false>> // Bekçinin peşinden koştu"), y.metin);
+	assert.ok(y.metin.includes("// düz yazı koşul: bir süre peşinden koşarsa\n<<if false>>"), y.metin);
+	assert.ok(y.metin.includes("<<elseif $hikaye_sincap_anlatti>>"), y.metin);
+	assert.ok(y.metin.includes("-> Sor <<if false>>") && !y.metin.includes("konuştuysa>>"), y.metin);
+	assert.ok(y.metin.includes("// Oyunun ayarlaması gereken olaylar:\n//   $hikaye_pesinden_kostu: Bekçinin peşinden koştu"), y.metin);
+	assert.equal(y.atlananlar.filter((n) => n.startsWith("düz yazıyla")).length, 2);
+	assert.deepEqual(y.girisler.map((g) => g.ad), ["bekci", "sincap"]);
+	assert.deepEqual(y.oyunOlaylari, [{ ad: "$hikaye_pesinden_kostu", etiket: "Bekçinin peşinden koştu" }]);
+	const ink = A.inkYaz([{ ad: "x", metin: m }]).metin;
+	assert.ok(ink.includes("// Giriş: Sincapla konuşunca\n=== sincap ===") && !ink.includes("# giris"), ink);
+	assert.ok(ink.includes("VAR hikaye_sincap_anlatti = false // Sincap anlattı"), ink);
+	assert.ok(ink.includes("- false:") && ink.includes("+ {false} [Sor]"), ink);
+	// Giriş işaretlenmemiş belgede çıktı değişmez
+	const sade = A.yarnYaz([{ ad: "x", metin: "~ a\nA: b\n=> END\n" }]).metin;
+	assert.ok(sade.includes("title: a\n---") && !sade.includes("Girişler"), sade);
+	// İşaretli bir giriş varsa işaretsiz ilk başlık da giriş etiketi alır
+	const iki = A.yarnYaz([{ ad: "x", metin: "~ a\nA: b\n=> END\n~ c\n# @giris: C ile\nA: d\n=> END\n" }]).metin;
+	assert.ok(iki.includes("title: a\ntags: giris\n---") && iki.includes("title: c\ntags: giris\ngiris: C ile\n---"), iki);
+});
+
+test("Ink/Yarn: yazarın notları yorum olarak geçer, akışı bozmaz", () => {
+	const m = [
+		"# @olay: a = A oldu",
+		"# genel not",
+		"~ bas",
+		"# @giris: Kapıda",
+		"# @not: kısalt",
+		"Ada: Merhaba.",
+		"if hikaye.a",
+		"# içerideki not",
+		"\tAda: Biliyorum.",
+		"# dal arası not",
+		"else",
+		"\tAda: Bilmiyorum.",
+		"- Bir",
+		"# seçenek arası not",
+		"- İki",
+		"=> END",
+		"# sondaki not",
+		"",
+		"~ son",
+		"Ada: Bitti.",
+	].join("\n");
+	const y = A.yarnYaz([{ ad: "x", metin: m }]).metin;
+	assert.ok(!/title: baslangic/.test(y) && !y.includes("@olay") && !y.includes("@giris"), y);
+	assert.ok(y.includes("// @not: kısalt") && /^\/\/ Wordbough ile aktarıldı\.\n\/\/ genel not\n/.test(y), y);
+	assert.ok(/<<if \$hikaye_a>>\n {4}\/\/ içerideki not\n {4}Ada: Biliyorum\.\n\/\/ dal arası not\n<<else>>/.test(y), y);
+	assert.ok(/-> Bir\n\/\/ seçenek arası not\n-> İki/.test(y), y);
+	assert.ok(/<<stop>>\n\/\/ sondaki not\n===/.test(y), y);
+	const ink = A.inkYaz([{ ad: "x", metin: m }]).metin;
+	assert.ok(/\+ \[Bir\]\n\/\/ seçenek arası not\n\+ \[İki\]/.test(ink), ink);
+	assert.ok(/-> END\n\/\/ sondaki not\n\n=== son ===/.test(ink), ink);
+});

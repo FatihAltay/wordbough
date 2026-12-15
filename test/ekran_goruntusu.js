@@ -7,6 +7,7 @@ const { spawn } = require("node:child_process");
 const KIMLIK = require("../ortak/kimlik.js");
 
 const KOK = path.join(__dirname, "..");
+const ACILIS = `(async () => { const b = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 30 && !document.querySelector("#acilis"); i++) { if (window.Masa && Masa.D.ad && i > 8) break; await b(100); } const a = document.querySelector("#acilis"); if (!a) return "yok"; if (Masa.D.ad) { Masa.acilis.kapat(); return "kapandi"; } a.querySelector(".acilis-yeni.ornek").click(); for (let i = 0; i < 50 && !Masa.D.ad; i++) await b(100); return "ornek"; })()`;
 const DOCS = path.join(KOK, "docs");
 const GECICI = fs.mkdtempSync(path.join(os.tmpdir(), KIMLIK.kimlik + "-ekran-"));
 const VERI = path.join(GECICI, "veri"), Y1 = path.join(GECICI, "y1"), Y2 = path.join(GECICI, "y2");
@@ -68,7 +69,7 @@ async function main() {
 		const js = async (e) => (await g("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true })).result.value;
 		const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 		await g("Emulation.setDeviceMetricsOverride", { width: 1600, height: 940, deviceScaleFactor: 1, mobile: false });
-		for (let i = 0; i < 50 && !(await js("!!(window.Masa && window.Masa.D.ad)")); i++) await bekle(200);
+		await js(ACILIS); for (let i = 0; i < 50 && !(await js("!!(window.Masa && window.Masa.D.ad)")); i++) await bekle(200);
 		const foto = async (ad, secici) => {
 			await bekle(500);
 			const p = { format: "png" };

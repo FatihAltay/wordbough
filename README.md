@@ -50,6 +50,7 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 
 ## Yazmak
 
+- **Açılış ekranı**: uygulama açılınca boş belge, örnek belge, dosya ya da Word belgesi açma ve son belgeler (küçük sayfa önizlemeleriyle) görünür. Logoya tıklayınca yeniden açılır; **Açılışta bu ekranı göster** kapatılırsa uygulama son belgeyle açılır.
 - Biçim çubuğu: **Normal**, **Başlık 1–3**, **Alıntı**, yazı tipi, punto, kalın, italik, altı çizili, üstü çizili, renk, hizalama, listeler, sahne ayracı (✱).
 - Soldaki **İçindekiler** başlıkları ve diyalogları listeler.
 - Biçim kısayolları: **Ctrl+B / I / U**, **Ctrl+Z** geri al. Diğer kısayollar aşağıda.
@@ -68,6 +69,11 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 6. **▶ Dene** konuşmayı **Oyun** (koyu kutu, isim, portre) ya da **Sohbet** olarak oynatır. Altındaki **Değişkenler** kutusu hikâye değişkenlerinin o anki değerini gösterir; değeri elle değiştirip öbür dalı deneyebilirsin. Tutmayan koşullar ve seçenekler soluk görünür.
 7. **Uyarılar** (en altta): olmayan bir düğüme bağlantı, bilinmeyen karakter, anlatıcı satırında `: ` gibi sorunlar; tıklayınca satıra gider.
 8. **Etiket ve not:** her düğüme *taslak*, *gözden geçir*, *bitti*, *sorun* gibi renkli bir etiket ve bir not eklenebilir. Panelde ve kâğıtta görünür; dosyada başlığın altında yorum satırı olarak durur (`# @etiket: taslak`), oyun bunları okumaz.
+9. **Giriş:** oyun bir konuşmayı aynı dosyanın farklı başlıklarından başlatabilir (bir karakterle konuşunca, bir kapıdan girince). Düğümün altındaki **Giriş** kutusuna ne olunca başladığını yaz, örneğin "Kuzgunla konuşunca". Düğümde mavi bir rozet çıkar, dal ağacı girişlerden başlar, giriş düğümleri "ulaşılamıyor" uyarısı vermez. Dosyada `# @giris: Kuzgunla konuşunca` olarak durur.
+10. **Olay:** oyunun hatırladığı bir şey. **+ Olay** ile düz Türkçe yazılır ("Kuzgun sırrı anlattı") ve *oldu / olmadı* seçilir. Dosyada oyunun okuyabildiği bir değişken olur (`$> hikaye.kuzgun_sirri_anlatti = true`); düz adı dosyanın başında bir yorum satırında durur.
+11. **Koşul:** **Eğer** satırında olay listeden seçilir, *olduysa / olmadıysa* denir; **+** ile başka bir olay *ve / veya* ile eklenir. Elle yazmak için **Yazıyla**. Böylece "konuşma biter, oyuncu dünyada bir şey yapar, sonraki konuşma başka yerden başlar" kurulur: giriş düğümünün başına "Eğer … olduysa → şuraya" koyulur.
+12. **Düz cümleyle yazılmış koşul** (örneğin `if kuzgunla konuşmaya giderse`) oyunda diyalog dosyasının açılmamasına yol açar; uyarılarda hata olarak çıkar ve **Olaya çevir** ile cümle bir olayın adı olur. Türkçe harfli değişken adları (oyun bunları okuyamaz) **Adları düzelt** ile çevrilir.
+13. **Dene**'de üstten hangi girişten başlanacağı seçilir; konuşma bitince **Sonra: ▶ …** düğmeleri olaylar hatırlanarak başka bir girişten devam eder. **Değişkenler** kutusunda olaylar düz adlarıyla görünür.
 
 ## Kısayollar
 
@@ -221,6 +227,7 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 
 ### Writing
 
+- **Start screen**: when the app opens you can start a blank document, an example, a file or a Word document, or pick a recent document (with small page previews). Click the logo to open it again; turn off **Show this screen at startup** to open the last document directly.
 - Format bar: **Normal**, **Heading 1–3**, **Quote**, font, size, bold, italic, underline, strikethrough, color, alignment, lists, scene break (✱).
 - **Contents** on the left lists the headings and dialogues.
 - Formatting shortcuts: **Ctrl+B / I / U**, **Ctrl+Z** undo. Other shortcuts are listed below.
@@ -239,6 +246,11 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 6. **▶ Play** runs the conversation as **Game** (dark box, name, portrait) or **Chat**. The **Variables** box below shows the current value of each story variable; change a value by hand to try the other branch. Conditions and choices that do not hold are faded.
 7. **Warnings** (at the bottom): a connection to a node that does not exist, an unknown character, a `: ` in a narrator line and similar problems; click one to jump to the line.
 8. **Tags and notes:** every node can get a colored tag such as *draft*, *review*, *done* or *problem*, and a note. They show in the panel and on the page, and are stored in the file as comment lines under the heading (`# @etiket: taslak`), which the game ignores.
+9. **Entry:** the game can start a conversation at different headings of the same file (talking to a character, walking through a door). Type what starts it in the node's **Entry** box, for example "When talking to the raven". The node gets a blue badge, the branch tree starts from entries, and entry nodes are not reported as unreachable. In the file: `# @giris: …`.
+10. **Event:** something the game remembers. **+ Event** takes a plain-language name ("The raven told the secret") and *happened / did not happen*. In the file it becomes a variable the game can read (`$> hikaye.kuzgun_sirri_anlatti = true`); its plain name is kept in a comment line at the top of the file.
+11. **Condition:** in an **If** row, pick an event and *happened / did not happen*; **+** adds another event with *and / or*. **As text** lets you type it by hand. This is how "the conversation ends, the player does something in the world, the next conversation starts elsewhere" is built: put "If … happened → go there" at the start of the entry node.
+12. **A condition written as a plain sentence** (e.g. `if goes to talk to the raven`) stops the game from opening the dialogue file; it is listed as an error and **Make an event** turns the sentence into an event name. Variable names with non-English letters (which the game cannot read) are fixed with **Fix names**.
+13. In **Play**, choose the entry to start from at the top; when a conversation ends, **Then: ▶ …** continues from another entry, keeping the events. The **Variables** box shows events by their plain names.
 
 ### Shortcuts
 

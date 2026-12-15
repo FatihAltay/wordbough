@@ -11,6 +11,7 @@ const { spawn } = require("node:child_process");
 const KIMLIK = require("../ortak/kimlik.js");
 
 const KOK = path.join(__dirname, "..");
+const ACILIS = `(async () => { const b = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 30 && !document.querySelector("#acilis"); i++) { if (window.Masa && Masa.D.ad && i > 8) break; await b(100); } const a = document.querySelector("#acilis"); if (!a) return "yok"; if (Masa.D.ad) { Masa.acilis.kapat(); return "kapandi"; } a.querySelector(".acilis-yeni.ornek").click(); for (let i = 0; i < 50 && !Masa.D.ad; i++) await b(100); return "ornek"; })()`;
 const CIKTI = path.join(__dirname, "cikti");
 const GECICI = fs.mkdtempSync(path.join(os.tmpdir(), KIMLIK.kimlik + "-aktarim-"));
 const VERI = path.join(GECICI, "veri"), Y1 = path.join(GECICI, "y1"), Y2 = path.join(GECICI, "y2"), DIS = path.join(GECICI, "disari");
@@ -94,7 +95,7 @@ async function main() {
 		for (let i = 0; i < 60 && !(await js("!!document.querySelector('#kurulum[open]') || !!(window.Masa && window.Masa.D.ad)").catch(() => false)); i++) await bekle(200);
 		await js(`window.__hatalar = []; addEventListener("error", e => __hatalar.push(e.message)); addEventListener("unhandledrejection", e => __hatalar.push(String(e.reason))); window.confirm = () => true; true`);
 		await tikla("#btn-kurulum-tamam");
-		for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)")); i++) await bekle(200);
+		await js(ACILIS); for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)")); i++) await bekle(200);
 		const ad = await js(`Masa.D.ad`);
 		kontrol(!!ad, "belge açıldı: " + ad);
 
@@ -176,7 +177,7 @@ async function main() {
 		// İngilizce: yeni pencerelerde Türkçe kalan yazı yok
 		await tikla("#btn-ayarlar"); await bekle(200);
 		await yaz("#ayar-dil", "en", "change"); await bekle(2500);
-		for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)").catch(() => false)); i++) await bekle(200);
+		await js(ACILIS); for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)").catch(() => false)); i++) await bekle(200);
 		await js(`window.confirm = () => true; document.querySelector("#btn-aktarim").click(); true`); await bekle(300);
 		const turkce = /[çğıöşüÇĞİÖŞÜ]|\b(ve|bir|için|Çeviri|Seslendirme|Gönder|Konu)\b/;
 		const kalan = await js(`(() => { const k = []; for (const id of ["#aktarim", "#geri-bildirim"]) { const d = document.querySelector(id); const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const s = n.textContent.trim(); if (s && n.parentElement.id !== "aktarim-bilgi" && n.parentElement.id !== "gb-adres") k.push(s); } for (const e of d.querySelectorAll("[placeholder],[title]")) k.push(e.getAttribute("placeholder") || e.getAttribute("title")); } return k; })()`);

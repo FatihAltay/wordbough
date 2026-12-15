@@ -16,7 +16,7 @@
 	C.ceviri = t;
 	window.DugumEtiketleri.ceviri = t;
 	// Kullanıcının kendi yazdıkları (kâğıt, cümleler, seçenekler, adlar) çevrilmez:
-	const KULLANICI_YAZISI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b, .etiket-rozet span, .etiket-girdi, .not-rozet, .deg-ad, .fark-sol, .fark-sag, .karsilastir-pencere h2, .sekme-ad, .tarif-ozet, .tarif-belge, .karakter-secenegi, .karakter-listesi-baslik";
+	const KULLANICI_YAZISI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b, .etiket-rozet span, .etiket-girdi, .not-rozet, .deg-ad, .fark-sol, .fark-sag, .karsilastir-pencere h2, .sekme-ad, .tarif-ozet, .tarif-belge, .karakter-secenegi, .karakter-listesi-baslik, .acilis-ad, .acilis-onizleme, .acilis-zaman, .olay-girdi, .giris-girdi, .rozet-giris span, .sohbet-giris, .giris-devam button, .giris-sec";
 	Dil.izle(document.body, KULLANICI_YAZISI);
 	const eskiConfirm = window.confirm.bind(window), eskiPrompt = window.prompt.bind(window);
 	window.confirm = (m) => eskiConfirm(Dil.metniCevir(m));
@@ -468,6 +468,7 @@
 
 	// --- Sekmeler (arayuz/sekmeler.js) ------------------------------------------------
 	const sekme = window.Sekmeler.kur({ el, kap: $("#sekmeler"), D, ac: (ad) => ac(ad), yeniBelge: () => yeniBelge() });
+	const acilis = window.Acilis.kur({ el, D, masa, liste: () => liste, zamanYaz, ac: (ad) => ac(ad), bos: () => yeniBelge(), ornek: () => ornekBelge(), dosyaAc: () => dosyaAc(), wordAc: () => wordAc() });
 
 	// --- Tarifle ara (arayuz/tarif.js) -------------------------------------------------
 	const tarif = window.TarifPenceresi.kur({ kagit, D, ayar, el, kagitSirasi, bolumAc, panelAc, panel, ac: (ad) => ac(ad), masa, bildir });
@@ -1217,6 +1218,7 @@
 		$("#btn-word-ac").addEventListener("click", wordAc);
 		$("#btn-farkli").addEventListener("click", farkliKaydet);
 		$("#btn-ac").addEventListener("click", () => dosyaAc());
+		$("#logo").addEventListener("click", () => acilis.ac());
 		masa.dosyaAcIstendi((d) => dosyaAc(d));
 		$("#btn-ayarlar").addEventListener("click", ayarlariGoster);
 		guncellemeKur();
@@ -1354,15 +1356,20 @@
 			const son = localStorage.getItem(KIMLIK.kimlik + ":son-belge");
 			const ad = [son, ...sekme.liste()].find((x) => x && liste.some((b) => b.ad === x)) || liste[0].ad;
 			await ac(ad);
-		} else {
-			await yeniBelge(t("İlk hikâyem"));
-			kagit.innerHTML = Dil.kod() !== "tr" ? t("İlk hikâyem (giriş)") : "<h1>İlk hikâyem</h1><p>Buraya yazmaya başla. Bir konuşmanın dallanmasını istediğin yerde üstteki <b>+ Diyalog</b>'a bas: dalları sağdaki panelde kurarsın, kâğıtta da iç içe görünür.</p><p><br></p>";
-			anahatCiz();
-			kirlendi();
-		}
+		} else if (!acilis.gosterilsinMi()) await ornekBelge();
 		panelAc(localStorage.getItem("panel-acik") === "1");
+		// Açılış ekranı: dışarıdan bir dosyayla açılmadıysa (ya da hiç belge yoksa) başta görünür
+		if (!baslangic && (acilis.gosterilsinMi() || !D.ad)) acilis.ac();
 	}
 
-	window.Masa = { D, panel, bul, tarif, sekme, guncellemeBilgisi: () => guncellemeBilgisi, ac, kaydet, farkliKaydet, dosyaAc, diyalogEkle, panelAc, bolumAc, bloklar, yeniBelge, listeyiYenile };
+	/** Nasıl çalıştığını anlatan kısa bir örnek belge. */
+	async function ornekBelge() {
+		await yeniBelge(t("İlk hikâyem"));
+		kagit.innerHTML = Dil.kod() !== "tr" ? t("İlk hikâyem (giriş)") : "<h1>İlk hikâyem</h1><p>Buraya yazmaya başla. Bir konuşmanın dallanmasını istediğin yerde üstteki <b>+ Diyalog</b>'a bas: dalları sağdaki panelde kurarsın, kâğıtta da iç içe görünür.</p><p><br></p>";
+		anahatCiz();
+		kirlendi();
+	}
+
+	window.Masa = { D, panel, bul, tarif, sekme, acilis, guncellemeBilgisi: () => guncellemeBilgisi, ac, kaydet, farkliKaydet, dosyaAc, diyalogEkle, panelAc, bolumAc, bloklar, yeniBelge, listeyiYenile };
 	baslat().catch((e) => bildir("Başlatılamadı: " + e.message, true));
 })();

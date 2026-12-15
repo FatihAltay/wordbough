@@ -27,13 +27,31 @@
 			.trim();
 	}
 
-	function kosulYazisi(k, onek) {
+	/**
+	 * Koşulu okunur yazıya çevirir. etiketler: Map(olay adı → { etiket }) verilirse olayların düz adları kullanılır.
+	 * Yazar koşulu "Eğer …" diye yazdıysa baştaki "Eğer" atılır (ekranda "Eğer Eğer" görünmesin).
+	 */
+	function kosulYazisi(k, onek, etiketler) {
 		onek = onek || "hikaye";
+		const ad = (x) => (etiketler && etiketler.get(x) ? etiketler.get(x).etiket : x.replace(/_/g, " "));
+		const y = C.kosulCoz(k, { degisken_oneki: onek });
+		if (y) {
+			if (y.terimler.length === 1) {
+				const x = ad(y.terimler[0].ad);
+				// Ad zaten "koşarsa", "giderse" gibi bitiyorsa "ise" eklenmez
+				const sartli = /(s[ae]|ys[ae])$/i.test(x.trim());
+				if (y.terimler[0].degil) return sartli ? t("{ad} (olmadıysa)", { ad: x }) : t("{ad} değilse", { ad: x });
+				return sartli ? x : t("{ad} ise", { ad: x });
+			}
+			return y.terimler.map((x) => {
+				const a = ad(x.ad);
+				if (!x.degil) return a;
+				return /(s[ae]|ys[ae])$/i.test(a.trim()) ? t("{ad} (olmadıysa)", { ad: a }) : t("{ad} değil", { ad: a });
+			}).join(y.baglac === "or" ? t(" veya ") : t(" ve "));
+		}
 		let m;
-		if ((m = new RegExp("^(?:not |!)\\s*" + onek + "\\.(\\w+)$").exec(k))) return t("{ad} değilse", { ad: m[1].replace(/_/g, " ") });
-		if ((m = new RegExp("^" + onek + "\\.(\\w+)$").exec(k))) return t("{ad} ise", { ad: m[1].replace(/_/g, " ") });
 		if ((m = /^esya_var\(["'](.+?)["']\)$/.exec(k))) return t("{ad} varsa", { ad: m[1] });
-		return k;
+		return C.egerAt(k);
 	}
 
 	/** Düğümün ilk cümlesi (bağlantı yazılarında kullanılır). */
@@ -59,8 +77,11 @@
 		const cikislar = (n) => n.portlar.map((p) => ({ p, h: g.adlar.get(p.hedef) || null }));
 
 		// 1) Başlangıçtan derinlik öncelikli gez: ulaşılanlar ve geri dönen bağlantılar
-		const kokler = dugumler.filter((n) => n.gelen === 0);
-		if (!kokler.length) kokler.push(dugumler[0]);
+		const etk = C.olaylar(b);
+		// Kökler: ilk başlık, işaretli girişler, sonra kendisine hiç gelinmeyenler
+		const kokler = [];
+		for (const n of [dugumler[0], ...C.girisler(b).map((x) => g.adlar.get(x.ad)), ...dugumler.filter((n) => n.gelen === 0)])
+			if (n && n.ad && !kokler.includes(n)) kokler.push(n);
 		const ulasilan = new Set();
 		const geriBag = new Set(); // "kaynakAd>hedefAd"
 		const yigindaki = new Set();
@@ -116,7 +137,7 @@
 					if (s.tur === "konusma") ekle(Object.assign(ortak, { tur: "konusma", karakter: s.ad, metin: temizle(s.metin) }));
 					else if (s.tur === "anlatici") ekle(Object.assign(ortak, { tur: "anlatici", metin: temizle(s.metin) }));
 					else if (s.tur === "secenek") ekle(Object.assign(ortak, { tur: "secenek", metin: temizle(s.metin) }));
-					else if (s.tur === "kosul") ekle(Object.assign(ortak, { tur: "kosul", metin: s.kosulTur === "else" ? t("Değilse") : t("Eğer {kosul}", { kosul: kosulYazisi(s.kosul, onek) }) }));
+					else if (s.tur === "kosul") ekle(Object.assign(ortak, { tur: "kosul", metin: s.kosulTur === "else" ? t("Değilse") : t("Eğer {kosul}", { kosul: kosulYazisi(s.kosul, onek, etk) }) }));
 					else if (s.tur === "git") ekle(Object.assign(ortak, { tur: (s.hedef === "END" || s.hedef === "END!") ? "son" : "bag", metin: (s.hedef === "END" || s.hedef === "END!") ? t("Konuşma biter") : s.hedef }));
 					else if (s.tur === "degisken") ekle(Object.assign(ortak, { tur: "islem", metin: `${s.ad.replace(/_/g, " ")}: ${s.deger === "true" ? t("evet") : s.deger === "false" ? t("hayır") : s.deger}` }));
 					else if (s.tur === "komut") ekle(Object.assign(ortak, { tur: "islem", metin: `${s.ad}(${s.argumanlar.map(C.degerOku).join(", ")})` }));
@@ -128,7 +149,7 @@
 			for (const { p, h } of cik) {
 				let dd = d;
 				if (etiketli) {
-					const metin = p.tur === "secenek" ? temizle(p.etiket) : p.tur === "kosul" ? (p.kosulTur === "else" ? t("Değilse") : t("Eğer {kosul}", { kosul: kosulYazisi(p.etiket, onek) })) : p.tur === "degilse_yok" ? t("Değilse") : t("Sonra");
+					const metin = p.tur === "secenek" ? temizle(p.etiket) : p.tur === "kosul" ? (p.kosulTur === "else" ? t("Değilse") : t("Eğer {kosul}", { kosul: kosulYazisi(p.etiket, onek, etk) })) : p.tur === "degilse_yok" ? t("Değilse") : t("Sonra");
 					ekle({ derinlik: d + 1, tur: p.tur === "secenek" ? "secenek" : "kosul", metin, satir: p.satir, dugum: n.ad });
 					dd = d + 1;
 				}
@@ -148,7 +169,9 @@
 		};
 		kokler.forEach((r, k) => {
 			if (yazildi.has(r)) return;
-			if (k > 0) ekle({ derinlik: 0, tur: "bilgi", metin: t("Ayrı bir başlangıç"), dugum: r.ad });
+			const giris = C.girisEtiketi(b, r.baslikSatiri);
+			if (giris) ekle({ derinlik: 0, tur: "bilgi", metin: t("Giriş: {ad}", { ad: giris }), dugum: r.ad });
+			else if (k > 0) ekle({ derinlik: 0, tur: "bilgi", metin: t("Ayrı bir başlangıç"), dugum: r.ad });
 			yaz(r, 0);
 		});
 		for (const n of dugumler) if (!yazildi.has(n)) { ekle({ derinlik: 0, tur: "bilgi", metin: t("Ayrı bir parça"), dugum: n.ad }); yaz(n, 0); }

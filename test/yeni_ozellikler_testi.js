@@ -10,6 +10,7 @@ const { spawn } = require("node:child_process");
 const { UZANTI } = require("../ana/depo.js");
 
 const KOK = path.join(__dirname, "..");
+const ACILIS = `(async () => { const b = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 30 && !document.querySelector("#acilis"); i++) { if (window.Masa && Masa.D.ad && i > 8) break; await b(100); } const a = document.querySelector("#acilis"); if (!a) return "yok"; if (Masa.D.ad) { Masa.acilis.kapat(); return "kapandi"; } a.querySelector(".acilis-yeni.ornek").click(); for (let i = 0; i < 50 && !Masa.D.ad; i++) await b(100); return "ornek"; })()`;
 const CIKTI = path.join(__dirname, "cikti");
 const GECICI = fs.mkdtempSync(path.join(os.tmpdir(), require("../ortak/kimlik.js").kimlik + "-yeni-"));
 const VERI = path.join(GECICI, "veri"), Y1 = path.join(GECICI, "Yedek1"), Y2 = path.join(GECICI, "Yedek2"), DIS = path.join(GECICI, "disari");
@@ -93,7 +94,7 @@ async function main() {
 		};
 		await hazirla();
 		if (await js("!!document.querySelector('#kurulum[open]')")) await tikla("#btn-kurulum-tamam");
-		for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)")); i++) await bekle(200);
+		await js(ACILIS); for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)")); i++) await bekle(200);
 
 		// Kâğıt + bir diyalog
 		await js(`(() => {
@@ -239,7 +240,8 @@ async function main() {
 		s = await secimler();
 		kontrol(icDeg.sayi === 12, "+= ve *= eski değerle hesaplandı (eski yoksa 0): " + icDeg.sayi);
 		const islemler = await js(`(() => { Masa.panel.oynat = null; Masa.panel.duzenCiz(); return [...document.querySelectorAll("#panel .t-degisken .islem-sec")].map(x => x.value); })()`);
-		kontrol(islemler.join(",") === "=,+=,-=,+=,*=,=,=", "düzenleyicide işlem görünüyor: " + islemler.join(","));
+		kontrol(islemler.join(",") === "=,+=,-=,+=,*=", "düzenleyicide işlem görünüyor: " + islemler.join(","));
+		kontrol(await js(`document.querySelectorAll("#panel .t-degisken .olay-girdi").length`) === 2, "doğru/yanlış atamalar olay satırı olarak görünüyor");
 		await js(`(() => { const x = document.querySelectorAll("#panel .t-degisken .islem-sec")[1]; x.value = "*="; x.dispatchEvent(new Event("change")); })()`); await bekle(300);
 		const islemMetni = await js(`Masa.D.belge.diyaloglar[Masa.D.bolum].metin`);
 		kontrol(islemMetni.includes("$> hikaye.p *= 2\n$> hikaye.p -= 2") && islemMetni.includes("$> hikaye.p = 1\n"), "işlem değiştirilince dosyaya doğru yazıldı");
@@ -255,6 +257,10 @@ async function main() {
 		const sec1 = await secSayisi();
 		await js(`Masa.panel.geriAl()`); await bekle(300);
 		kontrol(sec0 > 0 && sec1 === sec0 - 1 && await secSayisi() === sec0, `seçenek × ile silindi ve geri alındı (${sec0}→${sec1}→${await secSayisi()})`);
+		// Tuvale tıklayıp Ctrl+Z: odak hiçbir kutuda değilken de panel geri alır
+		await js(`document.querySelectorAll("#panel .satir-duzen.t-secenek .secenek-sil")[0].click()`); await bekle(300);
+		await js(`(() => { document.activeElement && document.activeElement.blur(); document.querySelector(".tuval").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 2, pointerId: 1 })); window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 })); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", code: "KeyZ", ctrlKey: true, bubbles: true })); return true; })()`); await bekle(300);
+		kontrol(await secSayisi() === sec0, "tuvale tıkladıktan sonra Ctrl+Z panelde geri aldı");
 
 		kontrol(await js(`(() => { const d = document.querySelector(".dugum .port .p-dugmeler"); return !!d && getComputedStyle(d).position === "absolute" && getComputedStyle(document.querySelector(".tuval")).userSelect === "none" && getComputedStyle(document.querySelector(".tuval-ipucu")).userSelect === "none" && getComputedStyle(document.querySelector("#panel .duzen-ust")).userSelect === "none"; })()`), "çıkış düğmeleri kutuyu kaydırmıyor, tuvalde yazı seçilmiyor");
 
@@ -387,7 +393,7 @@ async function main() {
 		await js(`(() => { const s = document.querySelector("#ayar-dil"); s.value = "en"; s.dispatchEvent(new Event("change")); })()`);
 		await bekle(2500);
 		await hazirla();
-		for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)").catch(() => false)); i++) await bekle(200);
+		await js(ACILIS); for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)").catch(() => false)); i++) await bekle(200);
 		await js(`(() => { Masa.panelAc(true); const id = Object.keys(Masa.D.belge.diyaloglar)[0]; if (id) Masa.bolumAc(id); Masa.panel.sec("baslangic"); Masa.panel._kip = "sohbet"; Masa.panel.oynatBaslat("bekle"); return true; })()`); await bekle(500);
 		await js(`document.querySelector("#kagit").focus()`);
 		await tus("h", "KeyH", 72, CTRL);

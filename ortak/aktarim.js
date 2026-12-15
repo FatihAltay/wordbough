@@ -291,10 +291,22 @@
 		const sonuc = [];
 		const adlar = new Set(yasak);
 		const bolumHaritalari = new Map(); // tanımlayıcı(diyalog adı) → (başlık → aktarılan ad)
+		const basNotlari = [];
 		const yeniAd = (taban) => { let ad = taban, n = 2; while (adlar.has(ad) || AYRILMIS.has(ad)) ad = taban + "_" + n++; adlar.add(ad); return ad; };
 		for (const bol of bolumler) {
 			const b = C.belgeOku(bol.metin || "", ayar);
-			const kok = C.agacKur(b);
+			// Yazarın notları da çıktıya yorum olarak geçsin. Motor yorumu görmez: altındaki satır daha
+			// içerideyse not da o kadar içeride sayılır (yoksa "if" ile içi arasındaki not ağacı böler).
+			const L = b.satirlar.map((x) => ({ ...x }));
+			for (let i = L.length - 1, sonraki = 0; i >= 0; i--) {
+				if (L[i].tur === "bos") continue;
+				if (L[i].tur === "yorum") L[i].girinti = Math.max(L[i].girinti || 0, sonraki);
+				else sonraki = L[i].tur === "baslik" ? 0 : L[i].girinti;
+			}
+			const kok = C.agacKur({ ...b, satirlar: L }, true);
+			// Giriş işaretlenmemiş belgede çıktı eskisi gibi kalır; işaretliyse ilk başlık da giriştir
+			const girisListesi = C.girisler(b);
+			const girisler = new Map(girisListesi.some((g) => g.isaretli) ? girisListesi.map((g) => [g.satir, g]) : []);
 			const harita = new Map();
 			const onek = coklu ? tanimlayici(bol.ad || "diyalog") + "__" : "";
 			const bolumDugumleri = [];
@@ -303,9 +315,15 @@
 				if (d.s.tur === "baslik") {
 					const ad = yeniAd(onek + tanimlayici(d.s.ad));
 					harita.set(d.s.ad, ad);
-					cur = { ad, ogeler: [] };
+					cur = { ad, ogeler: [], giris: girisler.get(d.i) || null };
 					bolumDugumleri.push(cur);
 				} else {
+					if (!cur && d.s.tur === "yorum" && !d.cocuklar.length) {
+						// Dosya başındaki notlar düğüm açmaz: olay tanımları bildirimlere, düz notlar dosyanın başına
+						const m = String(d.s.metin || "").trim();
+						if (m && !/^@(olay|giris):/.test(m)) basNotlari.push(m);
+						continue;
+					}
 					if (!cur) { cur = { ad: yeniAd(onek + "baslangic"), ogeler: [] }; bolumDugumleri.push(cur); }
 					cur.ogeler.push(d);
 				}
@@ -314,8 +332,17 @@
 			bolumHaritalari.set(tanimlayici(bol.ad || "diyalog"), harita);
 			sonuc.push(...bolumDugumleri);
 		}
-		return { dugumler: sonuc, bolumHaritalari, yeniAd };
+		return { dugumler: sonuc, bolumHaritalari, yeniAd, basNotlari };
 	}
+
+	/** i'den sonraki ilk yorum olmayan öğenin türü. */
+	function sonrakiTur(liste, i) {
+		let j = i;
+		while (liste[j] && liste[j].s.tur === "yorum") j++;
+		return liste[j] ? liste[j].s.tur : null;
+	}
+
+	function tekSatir(m) { return String(m || "").replace(/[\r\n]+/g, " ").trim(); }
 
 	function bitisMi(h) { return h === "END" || h === "END!"; }
 
@@ -336,7 +363,7 @@
 			for (const m of String(bol.metin || "").matchAll(onekRe)) yasak.add(tanimlayici(onek + "_" + m[1]));
 			for (const m of String(bol.metin || "").matchAll(/\$>\s*([A-Za-z_][A-Za-z_0-9]*)\s*\(/g)) yasak.add(m[1]);
 		}
-		const { dugumler, bolumHaritalari, yeniAd } = dugumleriTopla(bolumler, ayar, yasak);
+		const { dugumler, bolumHaritalari, yeniAd, basNotlari } = dugumleriTopla(bolumler, ayar, yasak);
 		const degiskenler = new Map(); // ad → ilk değer (tür için)
 		const komutlar = new Map(); // ad → argüman sayıları
 		const atlananlar = [];
@@ -362,6 +389,17 @@
 			let cikti = [];
 			let sonAtlama = false;
 			const satirYaz = (girinti, s) => { if (s !== null) cikti.push(y.girinti(girinti) + s); };
+			/** Koşulun çıktıdaki ifadesi. Düz cümleyle yazılmışsa koda yazılmaz: yorum olur, koşul hep yanlış sayılır. */
+			const kosulIfadesi = (k, girinti) => {
+				let sorun = C.kosulSorunu(k);
+				// Türkçe harfli değişken adları burada sorun değil: aktarılırken ASCII'ye çevrilir
+				if (sorun === "harf") sorun = C.kosulSorunu(String(k).replace(onekRe, (_x, ad) => onek + "." + tanimlayici(ad)));
+				if (!sorun) return ifade(k);
+				const kisa = String(k).replace(/\s+/g, " ").trim();
+				not(t("düz yazıyla yazılmış koşul: “{k}”; çıktıda hep yanlış sayılır, önce olaya çevir", { k: kisa }));
+				satirYaz(girinti, y.yorum(t("düz yazı koşul: {k}", { k: kisa })));
+				return "false";
+			};
 			/** Hedef başlığın aktarılan adı; END için null. Çözülemezse not düşer ve konuşmayı bitirir. */
 			const hedefAd = (h, girinti) => {
 				if (bitisMi(h)) return null;
@@ -375,9 +413,16 @@
 				satirYaz(girinti, y.yorum(t("aktarılamadı: {satir}", { satir: "=> " + h })));
 				return null;
 			};
+			/** Yazarın notu: yorum olur. Olay tanımı ve giriş işareti başka yerde yazıldığı için atlanır. */
+			const yorumYaz = (x, girinti) => {
+				const m = String(x.s.metin || "").trim();
+				if (!m || /^@(olay|giris):/.test(m)) return;
+				satirYaz(girinti, y.yorum(tekSatir(m)));
+			};
 			const gez = (liste, girinti, secimDerinligi) => {
 				for (let i = 0; i < liste.length; i++) {
 					const x = liste[i], s = x.s;
+					if (s.tur === "yorum") { yorumYaz(x, girinti); gez(x.cocuklar, girinti, secimDerinligi); continue; }
 					sonAtlama = false;
 					if (s.tur === "konusma" || s.tur === "anlatici") {
 						const etiketler = [];
@@ -402,12 +447,13 @@
 					} else if (s.tur === "secenek") {
 						// Ardışık seçenekler tek bir seçim grubu
 						const grup = [];
-						while (i < liste.length && liste[i].s.tur === "secenek") grup.push(liste[i++]);
+						while (i < liste.length && (liste[i].s.tur === "secenek" || (liste[i].s.tur === "yorum" && sonrakiTur(liste, i) === "secenek"))) grup.push(liste[i++]);
 						i--;
 						for (const g of grup) {
+							if (g.s.tur === "yorum") { yorumYaz(g, girinti); continue; }
 							const c = secenekCoz(g.s.metin);
 							const etiketler = [...satirEtiketleri(g.s.metin).map(y.etiket), ...(c.kimlik ? [kimlikEtiketi(c.kimlik)].filter(Boolean) : [])];
-							satirYaz(girinti, y.secenek(secimDerinligi + 1, yazi(c.yazi, true), c.kosul ? ifade(c.kosul) : "", etiketler));
+							satirYaz(girinti, y.secenek(secimDerinligi + 1, yazi(c.yazi, true), c.kosul ? kosulIfadesi(c.kosul, girinti) : "", etiketler));
 							const icGirinti = girinti + y.secenekIcGirinti;
 							gez(g.cocuklar, icGirinti, secimDerinligi + 1);
 							if (c.hedef) {
@@ -421,10 +467,21 @@
 						sonAtlama = false;
 					} else if (s.tur === "kosul" && s.kosulTur === "if") {
 						const zincir = [x];
-						while (liste[i + 1] && liste[i + 1].s.tur === "kosul" && liste[i + 1].s.kosulTur !== "if") { zincir.push(liste[++i]); if (zincir[zincir.length - 1].s.kosulTur === "else") break; }
+						const dalArasi = new Map(); // dal → önündeki notlar
+						for (;;) {
+							let j = i + 1;
+							while (liste[j] && liste[j].s.tur === "yorum") j++;
+							const z = liste[j];
+							if (!z || z.s.tur !== "kosul" || z.s.kosulTur === "if") break;
+							dalArasi.set(z, liste.slice(i + 1, j));
+							zincir.push(z); i = j;
+							if (z.s.kosulTur === "else") break;
+						}
 						satirYaz(girinti, y.kosulBas());
 						zincir.forEach((z, k) => {
-							satirYaz(girinti, y.kosulDal(z.s.kosulTur, ifade(z.s.kosul), k));
+							for (const yo of dalArasi.get(z) || []) yorumYaz(yo, girinti);
+							const kosul = z.s.kosulTur === "else" ? "" : kosulIfadesi(z.s.kosul, girinti);
+							satirYaz(girinti, y.kosulDal(z.s.kosulTur, kosul, k));
 							if (y.kosuldaSecenekTunel && secenekVar(z.cocuklar)) {
 								// Ink: koşul dalının içinde seçenek ve toplanma (-) olamaz; dal ayrı bir düğüme
 								// taşınır ve tünelle çağrılır (bitince koşulun arkasından devam edilir).
@@ -454,13 +511,34 @@
 			};
 			gez(n.ogeler, 0, 0);
 			if (!sonAtlama) cikti.push(y.atla(n.sonraki));
-			govde.push(y.dugum(n.ad, cikti));
+			govde.push(y.dugum(n.ad, cikti, n.giris));
 		}
 		for (const [ad, sayilar] of komutlar) if (sayilar.size > 1) not(t("“{ad}” komutu farklı sayıda bilgiyle kullanılıyor; Ink bunu derlemez", { ad }));
 		const komutListesi = [...komutlar].map(([ad, sayilar]) => [ad, Math.max(...sayilar)]);
-		const bas = y.bas({ ilk: dugumler[0] ? dugumler[0].ad : null, degiskenler: [...degiskenler].map(([ad, deger]) => ({ ad: degAdi(ad), deger: ifade(deger) })), komutlar: komutListesi });
+		// Olaylar (# @olay:): hiç kullanılmasalar da bildirilir; oyun kaynaklıları oyun atar
+		const olaylar = new Map();
+		for (const bol of bolumler) for (const [ad, o] of C.olaylariBul(bol.metin)) if (!olaylar.has(ad)) olaylar.set(ad, o);
+		for (const ad of olaylar.keys()) if (!degiskenler.has(ad)) degiskenler.set(ad, "false");
+		const girisler = dugumler.filter((n) => n.giris).map((n) => ({ ad: n.ad, etiket: n.giris.etiket, isaretli: n.giris.isaretli }));
+		const oyunOlaylari = [...olaylar].filter(([, o]) => o.oyun).map(([ad, o]) => ({ ad: degAdi(ad), etiket: o.etiket }));
+		const bas = y.bas({
+			ilk: dugumler[0] ? dugumler[0].ad : null,
+			degiskenler: [...degiskenler].map(([ad, deger]) => ({ ad: degAdi(ad), deger: ifade(deger), aciklama: olaylar.has(ad) ? olaylar.get(ad).etiket : "" })),
+			komutlar: komutListesi,
+		});
+		// Programcı için özet: oyun konuşmayı hangi düğümlerden açar, hangi olayları kendisi atar
+		const ozet = basNotlari.map((m) => y.yorum(tekSatir(m)));
+		if (girisler.some((g) => g.isaretli)) {
+			ozet.push(y.yorum(t("Girişler (oyun konuşmayı bu düğümlerden başlatır):")));
+			for (const g of girisler) ozet.push(y.yorum("  " + g.ad + (g.etiket ? ": " + tekSatir(g.etiket) : "")));
+		}
+		if (oyunOlaylari.length) {
+			ozet.push(y.yorum(t("Oyunun ayarlaması gereken olaylar:")));
+			for (const o of oyunOlaylari) ozet.push(y.yorum("  " + o.ad + ": " + tekSatir(o.etiket)));
+		}
+		if (ozet.length) bas.splice(1, 0, ...ozet);
 		const hepsi = [...govde, ...ekler];
-		return { metin: [...bas, ...hepsi].join("\n").replace(/\n{3,}/g, "\n\n") + "\n", atlananlar };
+		return { metin: [...bas, ...hepsi].join("\n").replace(/\n{3,}/g, "\n\n") + "\n", atlananlar, girisler, oyunOlaylari };
 	}
 
 	/** Değişkenin ilk değeri: atanan değerin türünde boş değer (atanmadan önce). */
@@ -493,10 +571,11 @@
 		tunel: (ad) => "-> " + ad + " ->",
 		tunelSonu: "->->",
 		yorum: (m) => "// " + m,
-		dugum: (ad, satirlar) => ["=== " + ad + " ===", ...satirlar, ""].join("\n"),
+		// Giriş Ink'te yalnız yorum: knot başına etiket konursa ilk satırın etiketlerine karışır
+		dugum: (ad, satirlar, giris) => [...(giris ? ["// " + (giris.etiket ? t("Giriş: {ad}", { ad: tekSatir(giris.etiket) }) : t("Giriş"))] : []), "=== " + ad + " ===", ...satirlar, ""].join("\n"),
 		bas({ ilk, degiskenler, komutlar }) {
 			const s = ["// " + t("{ad} ile aktarıldı.", { ad: "Wordbough" }), ""];
-			for (const d of degiskenler) s.push("VAR " + d.ad + " = " + baslangicDegeri(d.deger));
+			for (const d of degiskenler) s.push("VAR " + d.ad + " = " + baslangicDegeri(d.deger) + (d.aciklama ? " // " + tekSatir(d.aciklama) : ""));
 			for (const [ad, n] of komutlar) s.push("EXTERNAL " + ad + "(" + Array.from({ length: n }, (_x, i) => "a" + (i + 1)).join(", ") + ")");
 			if (degiskenler.length || komutlar.length) s.push("");
 			s.push("-> " + (ilk || "END"), "");
@@ -535,10 +614,11 @@
 		kosulDal: (tur, kosul, k) => (tur === "else" ? "<<else>>" : (k === 0 ? "<<if " : "<<elseif ") + kosul + ">>"),
 		kosulSon: () => "<<endif>>",
 		yorum: (m) => "// " + m,
-		dugum: (ad, satirlar) => ["title: " + ad, "---", ...satirlar, "===", ""].join("\n"),
+		// Giriş: düğüm etiketi (satır etiketi değil) ve okunur bir başlık
+		dugum: (ad, satirlar, giris) => ["title: " + ad, ...(giris ? ["tags: giris", ...(giris.etiket ? ["giris: " + tekSatir(giris.etiket)] : [])] : []), "---", ...satirlar, "===", ""].join("\n"),
 		bas({ degiskenler }) {
 			const s = ["// " + t("{ad} ile aktarıldı.", { ad: "Wordbough" })];
-			for (const d of degiskenler) s.push("<<declare " + d.ad + " = " + baslangicDegeri(d.deger) + ">>");
+			for (const d of degiskenler) s.push("<<declare " + d.ad + " = " + baslangicDegeri(d.deger) + ">>" + (d.aciklama ? " // " + tekSatir(d.aciklama) : ""));
 			s.push("");
 			return s;
 		},
@@ -551,10 +631,10 @@
 	function yarnYaz(bolumler, ayar) {
 		const r = betikYaz(bolumler, ayar, YARN);
 		// Yarn'da bildirimler bir düğümün içinde olmalı: ilk düğümün gövdesine taşı
-		const bildirimler = r.metin.match(/^<<declare .*>>$/gm) || [];
+		const bildirimler = r.metin.match(/^<<declare .*$/gm) || [];
 		if (bildirimler.length) {
-			r.metin = r.metin.replace(/^<<declare .*>>\n/gm, "");
-			r.metin = r.metin.replace(/(title: [^\n]+\n---\n)/, "$1" + bildirimler.join("\n") + "\n");
+			r.metin = r.metin.replace(/^<<declare .*\n/gm, "");
+			r.metin = r.metin.replace(/(title: [^\n]+\n(?:[^\n]*\n)*?---\n)/, (x) => x + bildirimler.join("\n") + "\n");
 		}
 		return r;
 	}

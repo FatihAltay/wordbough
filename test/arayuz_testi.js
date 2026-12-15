@@ -12,6 +12,7 @@ const { spawn } = require("node:child_process");
 const { UZANTI } = require("../ana/depo.js");
 
 const KOK = path.join(__dirname, "..");
+const ACILIS = `(async () => { const b = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 30 && !document.querySelector("#acilis"); i++) { if (window.Masa && Masa.D.ad && i > 8) break; await b(100); } const a = document.querySelector("#acilis"); if (!a) return "yok"; if (Masa.D.ad) { Masa.acilis.kapat(); return "kapandi"; } a.querySelector(".acilis-yeni.ornek").click(); for (let i = 0; i < 50 && !Masa.D.ad; i++) await b(100); return "ornek"; })()`;
 const CIKTI = path.join(__dirname, "cikti");
 const GECICI = fs.mkdtempSync(path.join(os.tmpdir(), require("../ortak/kimlik.js").kimlik + "-arayuz-"));
 const VERI = path.join(GECICI, "veri"), Y1 = path.join(GECICI, "Belgeler", "Yedek"), Y2 = path.join(GECICI, "Masaustu", "Yedek"), DIS = path.join(GECICI, "disari");
@@ -106,7 +107,10 @@ async function main() {
 		kontrol(kurulumEn[0] && kurulumEn[1] === "en" && kurulumEn[2].length > 3 && kurulumEn[3].length > 3, "ilk açılışta dil değişti, kurulum penceresi yine çıktı ve yedek yerleri dolu: " + kurulumEn.slice(2).join(" | "));
 		await dilDegistir("tr");
 		await tikla("#btn-kurulum-tamam");
-		for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)")); i++) await bekle(200);
+		for (let i = 0; i < 30 && !(await js("!!document.querySelector('#acilis')")); i++) await bekle(200);
+		kontrol(await js(`!!document.querySelector("#acilis .acilis-yeni.bos") && !Masa.D.ad`), "ilk açılışta başlangıç ekranı çıktı, kendiliğinden belge açılmadı");
+		await foto("1b_acilis.png");
+		await js(ACILIS); for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)")); i++) await bekle(200);
 		kontrol((await js(`Masa.D.ad`)) === "İlk hikâyem", "ilk belge açıldı");
 
 		// 2) Yazı: varsayılan yazı tipi ve bilgisayardaki yazı tipleri
@@ -237,11 +241,11 @@ async function main() {
 		await yaz(".satir-duzen.t-komut select.komut-sec", "bak", "change"); await bekle(300);
 		await yaz(".satir-duzen.t-komut select:nth-of-type(2)", "kuzgun", "change"); await bekle(300);
 		await yaz(".satir-duzen.t-komut select:nth-of-type(3)", "ada", "change"); await bekle(300);
-		await js(`[...document.querySelectorAll(".duzen-ekle button")].find(b => b.textContent.includes("Değişken")).click()`); await bekle(300);
-		await yaz(".satir-duzen.t-degisken input.degisken-adi", "tanisti"); await bekle(600);
+		await js(`[...document.querySelectorAll(".duzen-ekle button")].find(b => b.textContent.includes("Olay")).click()`); await bekle(300);
+		await yaz(".satir-duzen.t-degisken input.olay-girdi", "Tanıştı", "change"); await bekle(600);
 		const bolumMetni = await js(`Masa.D.belge.diyaloglar[Masa.D.bolum].metin`);
 		console.log("  bölüm metni:\n" + bolumMetni.split("\n").slice(0, 8).map((x) => "    " + x).join("\n"));
-		kontrol(bolumMetni.includes('$> bak("kuzgun", "ada")') && bolumMetni.includes("$> hikaye.tanisti = true"), "komut ve değişken kutucuklarla yazıldı (bak, hikaye.tanisti)");
+		kontrol(bolumMetni.includes('$> bak("kuzgun", "ada")') && bolumMetni.includes("$> hikaye.tanisti = true") && bolumMetni.includes("# @olay: tanisti = Tanıştı"), "komut ve olay kutucuklarla yazıldı (bak, Tanıştı → hikaye.tanisti)");
 		// Oyun kutusu: portreyle
 		await js(`Masa.panel._kip = "oyun"; document.querySelector(".duzen-ust .oynat").click()`); await bekle(500);
 		kontrol(await js(`!!document.querySelector(".oynat-alani .oyun-kutu") && !!document.querySelector(".oynat-alani .oyun-portre img")`), "Dene oyun kutusunda, portre klasöründen resimle");
@@ -397,7 +401,7 @@ async function main() {
 		await tikla("#btn-ayarlar"); await bekle(300);
 		await yaz("#ayar-dil", "en", "change");
 		await bekle(2500);
-		for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)").catch(() => false)); i++) await bekle(200);
+		await js(ACILIS); for (let i = 0; i < 40 && !(await js("!!(window.Masa && window.Masa.D.ad)").catch(() => false)); i++) await bekle(200);
 		await js(`window.__hatalar = []; addEventListener("error", e => __hatalar.push(e.message + " @ " + (e.error && e.error.stack || "").split(String.fromCharCode(10)).slice(1, 3).join(" | "))); window.confirm = () => true; true`);
 		kontrol((await js(`document.documentElement.lang`)) === "en", "dil İngilizce oldu (sayfa yeniden yüklendi)");
 		await js(`Masa.ac("İlk hikâyem")`); await bekle(500);
@@ -405,7 +409,7 @@ async function main() {
 		await js(`Masa.bolumAc(Object.keys(Masa.D.belge.diyaloglar)[0]); Masa.panel.sec("baslangic")`); await bekle(400);
 		await js(`document.querySelector(".duzen-ust .oynat").click()`); await bekle(400);
 		await js(`(() => { const d = document.querySelector(".uyarilar"); if (d) d.open = true; })()`); await bekle(200);
-		const KULLANICI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b, option, #kayit-durumu, #ayar-yerler code, #kurulum code, #da-komutlar, .sekme-ad, .tarif-ozet, .tarif-belge, .tarif-yer, .karakter-secenegi";
+		const KULLANICI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b, option, #kayit-durumu, #ayar-yerler code, #kurulum code, #da-komutlar, .sekme-ad, .tarif-ozet, .tarif-belge, .tarif-yer, .karakter-secenegi, .deg-ad, .acilis-ad, .acilis-onizleme, .acilis-zaman, .olay-girdi, .giris-girdi, .rozet-giris span, .sohbet-giris, .giris-devam button, .giris-sec";
 		const turkceKalanlar = async () => js(`(() => {
 			const kalan = new Set();
 			const tr = /[çğıöşüÇĞİÖŞÜ]|\\b(ve|bir|ile|için|yok|var|olarak)\\b/;
