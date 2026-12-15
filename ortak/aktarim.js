@@ -18,7 +18,7 @@
 
 	const KIMLIK_RE = /\s*\[ID:([^\]]*)\]/;
 	const KOSUL_RE = /\s*\[if\s+(.*?)\s*\/?\]/;
-	const ATLAMA_RE = /\s*=>(<?)\s+(\S+)\s*$/;
+	const ATLAMA_RE = /\s*=>(<?)\s+([^\s[\]](?:[^[\]]*[^\s[\]])?)\s*$/;
 	const CEVRILEN = { konusma: 1, anlatici: 1, secenek: 1 };
 
 	/** {{ … }} ifadelerinin içini aynı uzunlukta doldurur: içlerindeki "=>" ya da "[" atlama/etiket sanılmasın. */
@@ -35,6 +35,15 @@
 		const j = ATLAMA_RE.exec(k);
 		if (j) a.push([j.index, k.length]);
 		return a.sort((p, q) => p[0] - q[0]);
+	}
+
+	/** Satırdaki [#etiket] adları ([#a, #b] de olur); boşluklar "_" olur ki etiket bölünmesin. */
+	function satirEtiketleri(metin) {
+		const m = String(metin || ""), k = maskele(m), a = [];
+		for (const x of k.matchAll(/\[#[^\]]*\]/g))
+			for (const e of m.slice(x.index + 1, x.index + x[0].length - 1).split(","))
+				{ const ad = e.trim().replace(/^#/, "").trim().replace(/\s+/g, "_").replace(/#/g, ""); if (ad) a.push(ad); }
+		return a;
 	}
 
 	/** Satırdaki çeviri kimliği (yoksa ""). */
@@ -319,7 +328,7 @@
 	function betikYaz(bolumler, ayar, y) {
 		ayar = ayar || C.VARSAYILAN_AYAR;
 		const onek = ayar.degisken_oneki || "hikaye";
-		const onekRe = new RegExp("\\b" + onek.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\.([A-Za-z_][A-Za-z_0-9]*)", "g");
+		const onekRe = new RegExp("\\b" + onek.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\.([\\p{L}_][\\p{L}\\p{N}_]*)", "gu");
 		const degAdi = (ad) => y.degisken(tanimlayici(onek + "_" + ad));
 		// Değişken ve komut adları düğüm adlarıyla çakışmasın
 		const yasak = new Set();
@@ -373,6 +382,7 @@
 					if (s.tur === "konusma" || s.tur === "anlatici") {
 						const etiketler = [];
 						if (s.ifade) etiketler.push(y.etiket("ifade:" + s.ifade));
+						for (const e of satirEtiketleri(s.metin)) etiketler.push(y.etiket(e));
 						const k = kimlikAl(s.metin);
 						if (k) etiketler.push(kimlikEtiketi(k));
 						const metin = yazi(gorunenMetin(s.metin), s.tur === "anlatici");
@@ -396,7 +406,7 @@
 						i--;
 						for (const g of grup) {
 							const c = secenekCoz(g.s.metin);
-							const etiketler = c.kimlik ? [kimlikEtiketi(c.kimlik)].filter(Boolean) : [];
+							const etiketler = [...satirEtiketleri(g.s.metin).map(y.etiket), ...(c.kimlik ? [kimlikEtiketi(c.kimlik)].filter(Boolean) : [])];
 							satirYaz(girinti, y.secenek(secimDerinligi + 1, yazi(c.yazi, true), c.kosul ? ifade(c.kosul) : "", etiketler));
 							const icGirinti = girinti + y.secenekIcGirinti;
 							gez(g.cocuklar, icGirinti, secimDerinligi + 1);
@@ -430,6 +440,10 @@
 						});
 						satirYaz(girinti, y.kosulSon());
 						sonAtlama = false;
+					} else if (s.tur === "ham" && /^=><\s+\S/.test(String(s.ham || "").trim())) {
+						not(t("dönüşlü atlama (=><): hedef bitince geri dönülmeyebilir; oyunda dene"));
+						satirYaz(girinti, y.donerekAtla(hedefAd(String(s.ham).trim().replace(/^=><\s+/, "").trim(), girinti)));
+						gez(x.cocuklar, girinti + 1, secimDerinligi);
 					} else if (s.tur === "ham" || s.tur === "kosul") {
 						const ham = String(s.ham || "").trim();
 						not(t("aktarılamadı: {satir}", { satir: ham }));

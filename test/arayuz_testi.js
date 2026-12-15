@@ -360,6 +360,7 @@ async function main() {
 		await tikla('#kisayol-tablosu button.atama[data-id="kaydet"]');
 		await tus("d", "KeyD", 68, CTRL);
 		kontrol((await js(`[Kisayollar.al("kaydet"), Kisayollar.al("panel")]`)).join("|") === "Ctrl+D|", "aynı tuş başka eylemdeyse oradan kaldırıldı (Dallar paneli)");
+		await js(`document.querySelector('#kisayol-tablosu button.atama[data-id="dugum-cogalt"]').scrollIntoView({ block: "center" })`); await bekle(200);
 		const [ax, ay] = await merkez('#kisayol-tablosu button.atama[data-id="dugum-cogalt"]');
 		await tikla2(ax, ay, "left", 0);
 		await tikla2(ax, ay, "left", ALT); await bekle(500);
@@ -404,7 +405,7 @@ async function main() {
 		await js(`Masa.bolumAc(Object.keys(Masa.D.belge.diyaloglar)[0]); Masa.panel.sec("baslangic")`); await bekle(400);
 		await js(`document.querySelector(".duzen-ust .oynat").click()`); await bekle(400);
 		await js(`(() => { const d = document.querySelector(".uyarilar"); if (d) d.open = true; })()`); await bekle(200);
-		const KULLANICI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b, option, #kayit-durumu, #ayar-yerler code, #kurulum code, #da-komutlar";
+		const KULLANICI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b, option, #kayit-durumu, #ayar-yerler code, #kurulum code, #da-komutlar, .sekme-ad, .tarif-ozet, .tarif-belge, .tarif-yer, .karakter-secenegi";
 		const turkceKalanlar = async () => js(`(() => {
 			const kalan = new Set();
 			const tr = /[çğıöşüÇĞİÖŞÜ]|\\b(ve|bir|ile|için|yok|var|olarak)\\b/;

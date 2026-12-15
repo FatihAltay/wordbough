@@ -46,7 +46,7 @@
 			const onek = regexKacis(ayar.degisken_oneki || "hikaye");
 			let d;
 			// "=" ya da artırma/azaltma: += -= *= /=
-			if ((d = new RegExp("^" + onek + "\\.([A-Za-z_][A-Za-z_0-9]*)\\s*([-+*/]?=)(?!=)\\s*(.+)$").exec(ifade)))
+			if ((d = new RegExp("^" + onek + "\\.([\\p{L}_][\\p{L}\\p{N}_]*)\\s*([-+*/]?=)(?!=)\\s*(.+)$", "u").exec(ifade)))
 				return Object.assign({ tur: "degisken", ad: d[1], deger: d[3].trim(), onek: ayar.degisken_oneki || "hikaye" }, d[2] !== "=" ? { islem: d[2] } : {});
 			if ((d = /^([A-Za-z_][A-Za-z_0-9]*)\((.*)\)$/.exec(ifade))) {
 				const arglar = C.argumanAyir(d[2]);

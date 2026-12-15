@@ -246,3 +246,29 @@ test("uyarı: hedefi hesaplanan atlama varken ulaşılamaz düğüm uyarısı ve
 	const b = C.belgeOku("~ a\n=> {{hikaye.h}}\n~ b\nAda: y\n");
 	assert.deepEqual(C.incele(b).filter((x) => /hiçbir yol/.test(x.mesaj)), []);
 });
+
+test("Ink/Yarn: Türkçe harfli değişken adları ASCII'ye çevrilir, bildirim ve kullanım aynı adı taşır", () => {
+	const m = "~ bas\n$> hikaye.ışık_sayısı = 2\n$> hikaye.ışık_sayısı *= 2\nif hikaye.ışık_sayısı > 1 && !hikaye.kapalı\n\tAda: {{hikaye.ışık_sayısı + 1}}\n";
+	const yarn = A.yarnYaz([{ ad: "x", metin: m }]);
+	assert.deepEqual(yarn.atlananlar, []);
+	assert.ok(yarn.metin.includes("<<declare $hikaye_isik_sayisi = 0>>") && yarn.metin.includes("<<declare $hikaye_kapali = false>>"), yarn.metin);
+	assert.ok(yarn.metin.includes("<<set $hikaye_isik_sayisi to $hikaye_isik_sayisi * (2)>>"), yarn.metin);
+	assert.ok(yarn.metin.includes("<<if $hikaye_isik_sayisi > 1 && !$hikaye_kapali>>") && yarn.metin.includes("{$hikaye_isik_sayisi + 1}"), yarn.metin);
+	const ink = A.inkYaz([{ ad: "x", metin: m }]).metin;
+	assert.ok(ink.includes("VAR hikaye_isik_sayisi = 0") && ink.includes("~ hikaye_isik_sayisi = 2"), ink);
+	// Çekirdek de tanır: atanmış sayılır, uyarı yalnız kapalı için
+	const uyarilar = C.incele(C.belgeOku(m)).filter((x) => /okunuyor ama/.test(x.mesaj)).map((x) => x.mesaj);
+	assert.equal(uyarilar.length, 1);
+	assert.ok(uyarilar[0].includes("hikaye.kapalı"), uyarilar[0]);
+});
+
+test("Ink/Yarn: seçenekte boşluklu başlığa atlama; [#etiket] çıktıya etiket olarak geçer; tek başına =>< dönüşlü atlama olur", () => {
+	const m = "~ bas\nAda: Merhaba [#mutlu, #göz kırp]\n- Git [#a] => son durak\n=>< son durak\nAda: döndü\n~ son durak\nAda: son\n";
+	const yarn = A.yarnYaz([{ ad: "x", metin: m }]).metin;
+	assert.ok(yarn.includes("Ada: Merhaba #mutlu #göz_kırp"), yarn);
+	assert.ok(/-> Git #a\n    <<jump son_durak>>/.test(yarn), yarn);
+	assert.ok(yarn.includes("<<detour son_durak>>") && !yarn.includes("aktarılamadı"), yarn);
+	const ink = A.inkYaz([{ ad: "x", metin: m }]).metin;
+	assert.ok(ink.includes("+ [Git] #a") && ink.includes("-> son_durak ->"), ink);
+	assert.equal(A.gorunenMetin("Git => son durak"), "Git");
+});

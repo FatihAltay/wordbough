@@ -66,3 +66,19 @@ test("düz yorumdan sonra gelen etiket satırı tanınır; etiket verince ikinci
 	E.yaz(C, b, 0, { etiket: "bitti" });
 	assert.equal(C.belgeYaz(b), "~ a\n# kendi notum\n# @etiket: bitti\nAda: x\n");
 });
+
+test("blokTasi: satır başlığın ya da etiket satırlarının üstüne çıkamaz", () => {
+	const b = C.belgeOku(METIN);
+	const i = b.satirlar.findIndex((s) => s.metin === "Hoşça kal.");
+	assert.equal(C.ustuSabitMi(b, i), true);
+	assert.equal(C.blokTasi(b, i, -1), i);
+	assert.equal(C.belgeYaz(b), METIN);
+	const j = b.satirlar.findIndex((s) => s.metin === "Merhaba.");
+	assert.equal(C.blokTasi(b, j, -1), j);
+	assert.equal(C.belgeYaz(b), METIN);
+	// Etiketin altındaki ikinci satır birinciyle yer değiştirebilir
+	const c = C.belgeOku(["~ a", "# @etiket: bitti", "Ada: Bir.", "Ada: İki.", ""].join("\n"));
+	const k = c.satirlar.findIndex((s) => s.metin === "İki.");
+	assert.equal(C.blokTasi(c, k, -1), k - 1);
+	assert.equal(C.belgeYaz(c), ["~ a", "# @etiket: bitti", "Ada: İki.", "Ada: Bir.", ""].join("\n"));
+});

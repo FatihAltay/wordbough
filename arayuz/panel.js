@@ -50,6 +50,8 @@
 			this.kamera = { x: 30, y: 30, z: 0.9 };
 			this.secili = null;
 			this.geri = [];
+			// Her diyaloğun geri al geçmişi ayrı tutulur: başka diyaloğa geçip dönünce de ↶ çalışır
+			this.gecmisler = new WeakMap();
 			this.kur();
 		}
 
@@ -75,12 +77,13 @@
 			this.tuvalOlaylari();
 		}
 
-		/** bolum: { id, ad, metin, konum } */
+		/** bolum: { id, ad, metin, konum, kaynak } (kaynak: belgedeki diyalog nesnesi; geri al geçmişinin anahtarı) */
 		yukle(bolum) {
+			if (this.bolum && this.bolum.kaynak) this.gecmisler.set(this.bolum.kaynak, this.geri);
 			this.bolum = bolum;
 			this.belge = C.belgeOku(bolum.metin || "", this.ayar());
 			this.konum = Object.assign({}, bolum.konum || {});
-			this.geri = [];
+			this.geri = (bolum.kaynak && this.gecmisler.get(bolum.kaynak)) || [];
 			this.secili = null;
 			this.oynat = null;
 			this.ciz();
@@ -99,6 +102,24 @@
 		}
 
 		metin() { return C.belgeYaz(this.belge); }
+
+		/** Panelde açık olmayan bir diyalog dışarıdan değişti: eski hâlini onun geri al geçmişine koy. */
+		gecmiseEkle(kaynak, eskiMetin) {
+			if (this.bolum && this.bolum.kaynak === kaynak) {
+				if (this.geri[this.geri.length - 1] !== eskiMetin) this.geri.push(eskiMetin);
+				return;
+			}
+			const g = this.gecmisler.get(kaynak) || [];
+			if (g[g.length - 1] !== eskiMetin) g.push(eskiMetin);
+			if (g.length > 100) g.shift();
+			this.gecmisler.set(kaynak, g);
+		}
+
+		/** Açık diyaloğun bütün metnini değiştirir (geri al'a girer). */
+		metniDegistir(m) {
+			if (!this.belge) return;
+			this.anlikVe(() => { this.belge = C.belgeOku(m, this.ayar()); });
+		}
 
 		/** Dışarıdan (ör. bul/değiştir) satırları değiştirir; panelin geri al'ına girer. */
 		satirlariDegistir(fn) {
@@ -481,6 +502,35 @@
 			this.anlikVe(() => C.hedefAyarla(this.belge, n, n.portlar[k], hedef, this.ayar()));
 		}
 
+		/** Satırın konuşanını değiştirir: boş ad = anlatıcı. */
+		konusaniAyarla(s, v) {
+			this.anlik();
+			if (!v) { if (s.tur === "konusma") C.turDegistir(s, "anlatici", { metin: s.metin }); }
+			else if (s.tur === "anlatici") C.turDegistir(s, "konusma", { ad: v, ifade: "", metin: s.metin });
+			else C.satirGuncelle(s, { ad: v });
+			this.ciz(); this.duzenCiz(); this.degisti();
+		}
+
+		/** Konuşan listesini açar; seçilince satıra yazar ve imleci cümlenin sonuna koyar. */
+		karakterSec(girdi, s, i) {
+			const sayilar = {};
+			for (const x of this.belge.satirlar) if (x.tur === "konusma") sayilar[x.ad] = (sayilar[x.ad] || 0) + 1;
+			window.KarakterSecici.ac(girdi, {
+				adlar: this.o.karakterler(),
+				sayilar,
+				simdiki: s.tur === "konusma" ? s.ad : "",
+				anlatici: t("anlatıcı"),
+				t,
+				secilince: (ad) => {
+					if (ad && this.o.karakterEkle) this.o.karakterEkle(ad);
+					const ayni = (s.tur === "konusma" ? s.ad : "") === ad;
+					if (!ayni) this.konusaniAyarla(s, ad);
+					const g = this.duzen.querySelector(`.satir-duzen[data-i="${i}"] input.metin`);
+					if (g) { g.focus(); g.setSelectionRange(g.value.length, g.value.length); }
+				},
+			});
+		}
+
 		sonKarakter() {
 			const L = this.belge.satirlar;
 			for (let i = L.length - 1; i >= 0; i--) if (L[i].tur === "konusma") return L[i].ad;
@@ -573,16 +623,7 @@
 		}
 
 		/** Satırın hemen üstü başlık ya da etiket/not satırıysa yukarı taşınamaz (etiketler başlığın altında kalmalı). */
-		ustuSabitMi(i) {
-			const L = this.belge.satirlar;
-			let k = i - 1;
-			while (k >= 0 && L[k].tur === "bos") k--;
-			if (k < 0 || L[k].tur === "baslik") return true;
-			// Başlığın hemen altındaki yorum öbeği (etiket/not satırları burada durur) bozulmasın
-			let j = k;
-			while (j >= 0 && L[j].tur === "yorum") j--;
-			return j < k && j >= 0 && L[j].tur === "baslik";
-		}
+		ustuSabitMi(i) { return C.ustuSabitMi(this.belge, i); }
 
 		/** Düğümün etiketi (renkli) ve notu: başlığın altındaki "# @etiket:" / "# @not:" satırlarına yazılır. */
 		etiketSatiri(n) {
@@ -618,12 +659,9 @@
 			if (s.tur === "konusma" || s.tur === "anlatici") {
 				const kim = el("input", { class: "kim", list: "dl-karakterler", value: s.tur === "konusma" ? s.ad : "", placeholder: "anlatıcı", title: "Konuşan (boş bırakırsan anlatıcı)" });
 				kim.addEventListener("change", () => {
-					this.anlik();
 					const v = kim.value.trim().replace(/:/g, "");
-					if (!v) C.turDegistir(s, "anlatici", { metin: s.metin });
-					else if (s.tur === "anlatici") C.turDegistir(s, "konusma", { ad: v, ifade: "", metin: s.metin });
-					else C.satirGuncelle(s, { ad: v });
-					this.ciz(); this.duzenCiz(); this.degisti();
+					if (v && window.KarakterSecici) window.KarakterSecici.kullanildi(v);
+					this.konusaniAyarla(s, v);
 				});
 				const ifadeler = this.ayar().ifadeler || [];
 				const ifd = this.secim([["", "ifade"], ...ifadeler.map((x) => [x, x])], s.tur === "konusma" ? s.ifade : "");
@@ -634,6 +672,17 @@
 				const { yazi: gorunen, kimlik } = kimlikAyir(s.metin);
 				const m = metinKutusu(gorunen, s.tur === "konusma" ? "Ne diyor?" : "Anlatıcı ne diyor?", (v) => { guncelle({ metin: v + kimlik }); this.onizle(i); });
 				m.addEventListener("focus", () => this.onizle(i));
+				// Kısayol (varsayılan Tab): konuşanların listesi açılır, son kullanılan üstte
+				const secKisayolu = (e) => {
+					const K = window.Kisayollar, S = window.KarakterSecici;
+					if (!K || !S || S.acikMi() || e.isComposing || K.tusAdi(e) !== K.al("karakter-sec")) return;
+					e.preventDefault(); e.stopPropagation();
+					this.karakterSec(e.target, s, i);
+				};
+				kim.addEventListener("keydown", secKisayolu);
+				m.addEventListener("keydown", secKisayolu);
+				const ksAtama = window.Kisayollar && window.Kisayollar.al("karakter-sec");
+				if (ksAtama) m.title = t("{tus}: konuşanı seç", { tus: window.Kisayollar.goster(ksAtama, "tus") });
 				sat.append(kim, ifd, m, kimlikRozeti(kimlik));
 			} else if (s.tur === "secenek") {
 				const atla = C.satirIciAtlamalar(s.metin)[0];

@@ -125,6 +125,76 @@ async function main() {
 		kontrol(await js(`document.querySelector("#panel .satirlar .satir-duzen .satir-dugme button").disabled`), "etiketli düğümün ilk satırı yukarı taşınamıyor (etiket satırı yerinde kalır)");
 		await foto("yeni_1_etiketler.png");
 
+		// Karakter seçici: cümle kutusunda Tab → konuşanlar listesi (son kullanılan üstte), harfle süz, yön tuşu/fare ile seç
+		await js(`localStorage.removeItem(UygulamaKimligi.kimlik + ":karakter-gecmisi")`);
+		const cumle = `document.querySelector('#panel .satir-duzen.t-konusma input.metin')`;
+		const liste = `[...document.querySelectorAll(".karakter-listesi .karakter-secenegi")].map(o => o.firstChild.textContent)`;
+		const ilkSatir = async () => (await js(`Masa.D.belge.diyaloglar[Masa.D.bolum].metin`)).split("\n")[3];
+		await js(`${cumle}.focus()`);
+		await tus("Tab", "Tab", 9);
+		kontrol(await js(`!!document.querySelector(".karakter-listesi")`), "Tab konuşanlar listesini açtı");
+		kontrol(JSON.stringify(await js(liste)) === JSON.stringify(["Ada", "anlatıcı"]), "listede karakterler ve anlatıcı var: " + JSON.stringify(await js(liste)));
+		for (const [k, c, n] of [["B", "KeyB", 66], ["o", "KeyO", 79], ["r", "KeyR", 82], ["a", "KeyA", 65]]) await tus(k, c, n);
+		kontrol((await js(liste)).includes("Yeni karakter: Bora"), "listede olmayan ad yazılınca yeni karakter olarak eklenebiliyor");
+		await tus("Enter", "Enter", 13);
+		kontrol(await ilkSatir() === "Bora: Ada burada. Kapıyı açayım mı?", "Enter ile konuşan Bora oldu: " + await ilkSatir());
+		kontrol(await js(`document.activeElement === ${cumle} && document.activeElement.selectionStart === document.activeElement.value.length`), "seçince imleç cümlenin sonunda");
+		await tus("Tab", "Tab", 9);
+		kontrol((await js(liste))[0] === "Bora", "son kullanılan (Bora) en üstte: " + JSON.stringify(await js(liste)));
+		await foto("yeni_1b_karakter_secici.png");
+		await js(`[...document.querySelectorAll(".karakter-listesi .karakter-secenegi")].find(o => o.firstChild.textContent === "Ada").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))`); await bekle(300);
+		kontrol((await ilkSatir()).startsWith("Ada: "), "fareyle Ada seçildi");
+		await tus("Tab", "Tab", 9);
+		kontrol(JSON.stringify((await js(liste)).slice(0, 2)) === JSON.stringify(["Ada", "Bora"]), "sıra son kullanıma göre değişti: " + JSON.stringify(await js(liste)));
+		await tus("ArrowDown", "ArrowDown", 40); await tus("Enter", "Enter", 13);
+		kontrol((await ilkSatir()).startsWith("Bora: "), "↓ ve Enter ile ikinci sıradaki seçildi");
+		await tus("Tab", "Tab", 9); await tus("Escape", "Escape", 27);
+		kontrol(await js(`!document.querySelector(".karakter-listesi")`) && (await ilkSatir()).startsWith("Bora: "), "Esc listeyi kapattı, satır değişmedi");
+		await tus("Tab", "Tab", 9); await tus("2", "Digit2", 50);
+		kontrol(await ilkSatir() === "Ada: Ada burada. Kapıyı açayım mı?", "sayı tuşuyla (2) seçildi, satır eski hâline döndü: " + await ilkSatir());
+
+		// Tarifle ara: tam kelimeler hatırlanmasa da olayın geçtiği yer bulunur (bütün belgelerde)
+		const asilBelge = await js(`Masa.D.ad`);
+		await js(`masa.yaz("Eski defter", { icerik: "<h1>Bahçe</h1><p>Deniz sabah bahçeye çıktı.</p><p>Selin kapıyı çaldı ama kimse açmadı. Sonra <b>anahtarı</b> paspasın altında buldu.</p>", diyaloglar: {} }).then(() => true)`);
+		await js(`document.querySelector("#kagit").focus()`);
+		await tus("F", "KeyF", 70, CTRL | 8);
+		kontrol(await js(`!document.querySelector("#tarif-paneli").hidden`), "Ctrl+Shift+F tarifle ara penceresini açtı");
+		const tarifYaz = async (q) => { await js(`(async () => { const g = document.querySelector(".tarif-girdi"); g.value = ${JSON.stringify(q)}; await Masa.tarif.ara(); return true; })()`); await bekle(250); };
+		await tarifYaz("anahtari paspasin altinda bulmustu");
+		const t1 = await js(`(() => { const s = Masa.tarif.sonuclar()[0]; return s && { belge: s.parca.belge, tur: s.parca.tur, yazi: s.parca.yazi }; })()`);
+		kontrol(t1 && t1.belge === "Eski defter" && /paspas/.test(t1.yazi), "başka belgedeki yer, Türkçe harfsiz ve farklı eklerle yazılınca da ilk sırada: " + JSON.stringify(t1));
+		await foto("yeni_1c_tarifle_ara.png");
+		await js(`(() => { const g = document.querySelector(".tarif-girdi"); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`); await bekle(700);
+		kontrol(await js(`Masa.D.ad`) === "Eski defter", "Enter o belgeyi açtı");
+		kontrol(/anahtar/.test(await js(`getSelection().toString()`)), "bulunan kelime seçili: " + await js(`getSelection().toString()`));
+		await js(`Masa.ac(${JSON.stringify(asilBelge)})`); await bekle(600);
+		await tarifYaz("açayım mı kapıyı");
+		const t3 = await js(`(() => { const s = Masa.tarif.sonuclar()[0]; return s && { tur: s.parca.tur, dugum: s.parca.dugum }; })()`);
+		kontrol(t3 && t3.tur === "diyalog" && t3.dugum === "baslangic", "diyalogdaki cümle bulundu: " + JSON.stringify(t3));
+		await js(`Masa.panel.sec("bekle")`); await bekle(200);
+		await js(`document.querySelector(".tarif-sonuc").click()`); await bekle(500);
+		kontrol(await js(`Masa.panel.secili`) === "baslangic", "sonuca tıklayınca düğüm panelde seçildi: " + await js(`Masa.panel.secili`));
+		await js(`(() => { const g = document.querySelector(".tarif-girdi"); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); })()`); await bekle(200);
+		kontrol(await js(`document.querySelector("#tarif-paneli").hidden`), "Esc pencereyi kapattı");
+
+		// Sekmeler: açılan belgeler üstte sekme olur; tıklayınca, Ctrl+Tab ile geçilir; × ve Ctrl+W kapatır, Ctrl+T yeni sekme
+		const sekmeler = async () => js(`[...document.querySelectorAll("#sekmeler .sekme")].map(s => (s.classList.contains("etkin") ? "*" : "") + s.querySelector(".sekme-ad").textContent)`);
+		kontrol(JSON.stringify(await sekmeler()) === JSON.stringify(["*" + asilBelge, "Eski defter"]), "açılan belge sekme oldu: " + JSON.stringify(await sekmeler()));
+		await js(`[...document.querySelectorAll("#sekmeler .sekme")].find(s => s.textContent.includes("Eski defter")).click()`); await bekle(600);
+		kontrol(await js(`Masa.D.ad`) === "Eski defter" && (await sekmeler())[1] === "*Eski defter", "sekmeye tıklayınca o belgeye geçildi");
+		await js(`document.querySelector("#kagit").focus()`);
+		await tus("Tab", "Tab", 9, CTRL); await bekle(500);
+		kontrol(await js(`Masa.D.ad`) === asilBelge, "Ctrl+Tab sonraki sekmeye (başa) geçti");
+		await tus("t", "KeyT", 84, CTRL); await bekle(800);
+		const yeniSekme = await js(`Masa.D.ad`);
+		kontrol((await sekmeler()).length === 3 && (await sekmeler())[1] === "*" + yeniSekme, "Ctrl+T yeni belgeyi şimdiki sekmenin sağında açtı: " + JSON.stringify(await sekmeler()));
+		await tus("w", "KeyW", 87, CTRL); await bekle(700);
+		kontrol(JSON.stringify(await sekmeler()) === JSON.stringify([asilBelge, "*Eski defter"]), "Ctrl+W sekmeyi kapattı, sağdaki sekmeye geçildi: " + JSON.stringify(await sekmeler()));
+		kontrol(await js(`[...document.querySelectorAll(".belge-oge .ad")].some(e => e.textContent === ${JSON.stringify(yeniSekme)})`), "kapatılan sekmenin belgesi silinmedi, listede duruyor");
+		await js(`[...document.querySelectorAll("#sekmeler .sekme")].find(s => s.textContent.includes("Eski defter")).querySelector(".sekme-kapat").click()`); await bekle(400);
+		kontrol(JSON.stringify(await sekmeler()) === JSON.stringify(["*" + asilBelge]) && await js(`document.querySelector("#sekmeler .sekme-kapat").hidden`), "× ile kapatıldı; tek sekme kalınca × gizli");
+		await js(`localStorage.getItem(UygulamaKimligi.kimlik + ":sekmeler")`).then((v) => kontrol(v === JSON.stringify([asilBelge]), "sekmeler hatırlanıyor: " + v));
+
 		// Çeviri kimliği ([ID:…]) kutuda görünmez, yazı değişince korunur
 		await js(`(() => { const id = Masa.D.bolum; Masa.D.belge.diyaloglar[id].metin = Masa.D.belge.diyaloglar[id].metin.replace("Ada: Ada burada. Kapıyı açayım mı?", "Ada: Ada burada. Kapıyı açayım mı? [ID:kapi_1]").replace("- Bekle => bekle", "- Bekle [ID:kapi_2] => bekle"); Masa.bolumAc(id); Masa.panel.sec("baslangic"); return true; })()`); await bekle(300);
 		const kutular = await js(`[...document.querySelectorAll("#panel .satir-duzen input.metin")].map(g => g.value)`);
@@ -180,7 +250,7 @@ async function main() {
 
 		// Eski sürüm için: şimdiki kaydı eski bir tarihle "eski" klasörüne koy
 		await js("Masa.kaydet(true)");
-		const dosya = fs.readdirSync(Y1).find((x) => x.endsWith(UZANTI));
+		const dosya = (await js(`Masa.D.ad`)) + UZANTI;
 		fs.mkdirSync(path.join(Y1, "eski"), { recursive: true });
 		const eskiAd = dosya.slice(0, -UZANTI.length) + " (2026-01-01 10.00)";
 		fs.copyFileSync(path.join(Y1, dosya), path.join(Y1, "eski", eskiAd + UZANTI));
@@ -231,6 +301,40 @@ async function main() {
 		kontrol(await js(`document.querySelector("#kagit p").textContent`) === "adam x adam", "tek tek değiştirme sıradakine geçti: " + await js(`document.querySelector("#kagit p").textContent`));
 		await js(`(() => { const g = document.querySelector("#bul-cubugu .bul-girdi"); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); const k = document.querySelector("#kagit"); k.querySelector("p").textContent = "Ece kapıyı açtı. Ece güldü."; k.dispatchEvent(new Event("input", { bubbles: true })); })()`);
 		await js("Masa.kaydet(true)");
+
+		// Biçimle bölünmüş kelime bulunur; "Tümü" kâğıtta tek Ctrl+Z ile, her yerde "Geri al" ile geri gelir
+		const ilkId = await js(`Masa.D.bolum`);
+		await js(`(() => { const k = document.querySelector("#kagit"); const p = k.querySelector("p"); p.innerHTML = "A<b>da</b> geldi. <i>Ad</i>a gitti."; k.dispatchEvent(new Event("input", { bubbles: true })); const r = document.createRange(); r.selectNodeContents(p); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); })()`); await bekle(200);
+		await js(`Masa.diyalogEkle()`); await bekle(400);
+		const ikinciId = await js(`Masa.D.bolum`);
+		await js(`(() => { Masa.D.belge.diyaloglar[${JSON.stringify(ikinciId)}].metin = "~ baslangic\\nAda: Ada geldi.\\n=> END\\n"; Masa.bolumAc(${JSON.stringify(ilkId)}); })()`); await bekle(400);
+		const ilkMetin = await js(`Masa.D.belge.diyaloglar[${JSON.stringify(ilkId)}].metin`);
+		await js(`document.querySelector("#kagit").focus()`);
+		await tus("h", "KeyH", 72, CTRL);
+		await js(`(() => { const g = document.querySelector("#bul-cubugu .bul-girdi"); g.value = "Ada"; g.dispatchEvent(new Event("input")); document.querySelectorAll("#bul-cubugu .bul-girdi")[1].value = "Ece"; })()`); await bekle(300);
+		kontrol(await js(`Masa.bul.liste().filter(x => x.yer === "kagit").length`) === 2, "kalın/eğik yüzünden bölünmüş “Ada” da bulundu (kâğıtta 2)");
+		await js(`[...document.querySelectorAll("#bul-cubugu button")].find(b => b.textContent === "Tümü").click()`); await bekle(500);
+		kontrol(await js(`document.querySelector("#kagit p").textContent.replace(/\u00a0/g, " ")`) === "Ece geldi. Ece gitti.", "bölünmüş kelimeler de değişti: " + await js(`document.querySelector("#kagit p").textContent`));
+		kontrol((await js(`Masa.D.belge.diyaloglar[${JSON.stringify(ikinciId)}].metin`)).includes("Ada: Ece geldi."), "panelde açık olmayan diyalog da değişti");
+		await js(`document.querySelector("#kagit").focus()`);
+		await tus("z", "KeyZ", 90, CTRL); await bekle(300);
+		kontrol(await js(`document.querySelector("#kagit p").innerHTML`) === "A<b>da</b> geldi. <i>Ad</i>a gitti.", "kâğıttaki iki değişiklik tek Ctrl+Z ile geri geldi: " + await js(`document.querySelector("#kagit p").innerHTML`));
+		await tus("y", "KeyY", 89, CTRL); await bekle(300);
+		kontrol(await js(`document.querySelector("#kagit p").textContent.replace(/\u00a0/g, " ")`) === "Ece geldi. Ece gitti.", "Ctrl+Y ile ikisi birden yeniden yapıldı: " + await js(`document.querySelector("#kagit p").textContent`));
+		kontrol(await js(`!document.querySelector("#bul-cubugu .geri-al-toplu").hidden`), "çubukta “Geri al” görünüyor");
+		await js(`document.querySelector("#bul-cubugu .geri-al-toplu").click()`); await bekle(500);
+		kontrol(await js(`document.querySelector("#kagit p").innerHTML`) === "A<b>da</b> geldi. <i>Ad</i>a gitti.", "“Geri al” kâğıdı eski hâline döndürdü");
+		kontrol((await js(`Masa.D.belge.diyaloglar[${JSON.stringify(ilkId)}].metin`)) === ilkMetin, "“Geri al” açık diyaloğu döndürdü");
+		kontrol((await js(`Masa.D.belge.diyaloglar[${JSON.stringify(ikinciId)}].metin`)).includes("Ada: Ada geldi."), "“Geri al” panelde açık olmayan diyaloğu da döndürdü");
+		// Açık olmayan diyalogdaki değişiklik, o diyalog açılınca panelin ↶'siyle de geri alınır
+		await js(`[...document.querySelectorAll("#bul-cubugu button")].find(b => b.textContent === "Tümü").click()`); await bekle(500);
+		await js(`Masa.bolumAc(${JSON.stringify(ikinciId)})`); await bekle(400);
+		await js(`Masa.panel.geriAl()`); await bekle(300);
+		kontrol((await js(`Masa.D.belge.diyaloglar[${JSON.stringify(ikinciId)}].metin`)).includes("Ada: Ada geldi."), "açık olmayan diyalogdaki “Tümü” sonradan panelde ↶ ile geri alındı");
+		await js(`Masa.bolumAc(${JSON.stringify(ilkId)})`); await bekle(300);
+		await js(`Masa.panel.geriAl()`); await bekle(300);
+		await js(`(() => { const g = document.querySelector("#bul-cubugu .bul-girdi"); g.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); const k = document.querySelector("#kagit"); k.querySelector("p").textContent = "Ece kapıyı açtı. Ece güldü."; k.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+		await js("Masa.kaydet(true)");
 		kontrol(JSON.stringify(await js(`Karsilastir.kagitParcalari("Line one<b>!</b><div>Line two</div>tail")`)) === JSON.stringify(["Line one!", "Line two", "tail"]), "karşılaştırma kökteki yazıyı da paragraf sayıyor");
 		// Bağlantılı belge: kopyalar oyun dosyasına ve Kaydet… yerlerine bağlı kalmamalı
 		const BAG = path.join(DIS, "bag.dialogue");
@@ -265,7 +369,7 @@ async function main() {
 		await js(`document.querySelector("#kagit").focus()`);
 		await tus("h", "KeyH", 72, CTRL);
 		await js(`(() => { const g = document.querySelector("#bul-cubugu .bul-girdi"); g.value = "Ada"; g.dispatchEvent(new Event("input")); })()`); await bekle(300);
-		const KULLANICI = "#kagit, #belge-adi, .belge-oge, #bolum-sec, #anahat a, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar, option, #kayit-durumu, #ayar-yerler code, #kurulum code, #da-komutlar, .etiket-rozet, .not-rozet, .fark-sol, .fark-sag, .karsilastir-pencere h2, .deg-ad, .satir-duzen, .not-girdi, .etiket-girdi, #eski-surumler, .oyun-not";
+		const KULLANICI = "#kagit, #belge-adi, .belge-oge, #bolum-sec, #anahat a, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar, option, #kayit-durumu, #ayar-yerler code, #kurulum code, #da-komutlar, .etiket-rozet, .not-rozet, .fark-sol, .fark-sag, .karsilastir-pencere h2, .deg-ad, .satir-duzen, .not-girdi, .etiket-girdi, #eski-surumler, .oyun-not, .sekme-ad, .tarif-ozet, .tarif-belge, .tarif-yer, .karakter-secenegi";
 		const turkceKalanlar = async () => js(`(() => {
 			const kalan = new Set();
 			const tr = /[çğıöşüÇĞİÖŞÜ]|\\b(ve|bir|ile|için|yok|var|olarak)\\b/;

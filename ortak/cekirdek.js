@@ -317,11 +317,26 @@
 	}
 
 	/** Bloğu bir önceki/sonraki kardeş bloğun öbür yanına taşır. Yeni indeksi döner. */
+	/**
+	 * Satır yukarı taşınamaz mı: üstündeki (boş olmayan) satır başlıksa ya da başlığın hemen altındaki
+	 * yorum öbeğindense (# @etiket: / # @not: burada durur). Böylece etiketler hep başlığın altında kalır.
+	 */
+	function ustuSabitMi(b, i) {
+		const L = b.satirlar;
+		let k = i - 1;
+		while (k >= 0 && L[k].tur === "bos") k--;
+		if (k < 0 || L[k].tur === "baslik") return true;
+		let j = k;
+		while (j >= 0 && L[j].tur === "yorum") j--;
+		return j < k && j >= 0 && L[j].tur === "baslik";
+	}
+
 	function blokTasi(b, i, yon) {
 		const L = b.satirlar;
 		const g = L[i].girinti;
 		const son = blokSonu(b, i);
 		if (yon < 0) {
+			if (ustuSabitMi(b, i)) return i;
 			// Bir önceki aynı girintili satırı bul (arada boş satırlar olabilir).
 			let k = i - 1;
 			while (k >= 0 && (L[k].tur === "bos" || L[k].girinti > g)) k--;
@@ -522,10 +537,10 @@
 			}
 		}
 		// Değişkenler: okunan ama bu diyalogda hiç atanmayan
-		const r = new RegExp("\\b" + regexKacis(onekAdi) + "\\.([A-Za-z_][A-Za-z_0-9]*)", "g");
+		const r = new RegExp("\\b" + regexKacis(onekAdi) + "\\.([\\p{L}_][\\p{L}\\p{N}_]*)", "gu");
 		const atanan = new Set(), okunan = new Map();
 		const oku = (metin, i) => { for (const m of String(metin || "").matchAll(r)) if (!okunan.has(m[1])) okunan.set(m[1], i); };
-		const atamaRe = new RegExp("^\\s*(?:\\$>|set|do)\\s+" + regexKacis(onekAdi) + "\\.([A-Za-z_][A-Za-z_0-9]*)\\s*(?:=(?!=)|\\+=|-=|\\*=|/=)");
+		const atamaRe = new RegExp("^\\s*(?:\\$>|set|do)\\s+" + regexKacis(onekAdi) + "\\.([\\p{L}_][\\p{L}\\p{N}_]*)\\s*(?:=(?!=)|\\+=|-=|\\*=|/=)", "u");
 		L.forEach((s, i) => {
 			if (s.tur === "degisken") { atanan.add(s.ad); oku(s.deger, i); }
 			else if (s.tur === "kosul") oku(s.kosul, i);
@@ -548,7 +563,7 @@
 	function degiskenleriBul(metin, ayar) {
 		ayar = ayar || VARSAYILAN_AYAR;
 		const onek = regexKacis(ayar.degisken_oneki || "hikaye");
-		const r = new RegExp("\\b" + onek + "\\.([A-Za-z_][A-Za-z_0-9]*)", "g");
+		const r = new RegExp("\\b" + onek + "\\.([\\p{L}_][\\p{L}\\p{N}_]*)", "gu");
 		const set = new Set();
 		let m;
 		while ((m = r.exec(metin))) set.add(m[1]);
@@ -579,7 +594,7 @@
 	 */
 	function ifadeHesapla(metin, cevir, cagir) {
 		const t = [];
-		const r = /\s*(\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|==|!=|<=|>=|&&|\|\||[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*|[()!<>+\-*/,])/gy;
+		const r = /\s*(\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|==|!=|<=|>=|&&|\|\||[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*|[()!<>+\-*/,])/guy;
 		let m, son = 0;
 		while ((m = r.exec(metin))) { t.push(m[1]); son = r.lastIndex; }
 		if (metin.slice(son).trim()) throw new Error("çözülemedi");
@@ -985,7 +1000,7 @@
 		dosyaAdi, degerOku, degerYaz, tirnakla, sayiMi, argumanAyir,
 		satirCozumle, satirUret, satirMetni, anlaticiKacis,
 		belgeOku, belgeYaz, yeniSatir, satirGuncelle, turDegistir,
-		kapsayiciMi, blokSonu, satirEkle, blokSil, satirSil, blokTasi, girintiDegistir,
+		kapsayiciMi, blokSonu, satirEkle, blokSil, satirSil, blokTasi, ustuSabitMi, girintiDegistir,
 		incele, basliklar, satirIciAtlamalar, degiskenleriBul, esyalariBul, karakterleriBul,
 		ifadeHesapla, agacKur,
 	};

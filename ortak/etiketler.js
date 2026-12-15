@@ -3,7 +3,7 @@
  *
  *   ~ kapida
  *   # @etiket: taslak
- *   # @not: Yaren'in cevabı daha kısa olmalı
+ *   # @not: Ada'nın cevabı daha kısa olmalı
  *   Ada: ...
  *
  * Oyun motoru yorumları okumaz; dosya bozulmaz. Düğüm silinince, taşınınca, çoğaltılınca

@@ -112,7 +112,7 @@ async function main() {
 		// Oyuna aktar penceresi
 		await tikla("#btn-aktarim"); await bekle(300);
 		kontrol(await js(`!!document.querySelector("#aktarim[open]")`), "Oyuna aktar penceresi açıldı");
-		kontrol(/1 diyalog ve 7 satır var; 0 satırın/.test(await js(`document.querySelector("#aktarim-bilgi").textContent`)), "bilgi satırı: " + (await js(`document.querySelector("#aktarim-bilgi").textContent`)));
+		kontrol(/Diyalog: 1 · Satır: 7 · Kimlikli: 0/.test(await js(`document.querySelector("#aktarim-bilgi").textContent`)), "bilgi satırı: " + (await js(`document.querySelector("#aktarim-bilgi").textContent`)));
 		await foto("12_oyuna_aktar.png", "#aktarim");
 
 		// Çeviri kimliği ver
@@ -121,7 +121,7 @@ async function main() {
 		const kimlikSayisi = (metin.match(/\[ID:/g) || []).length;
 		kontrol(kimlikSayisi === 7, "7 satıra çeviri kimliği verildi: " + kimlikSayisi);
 		kontrol(!(await js(`document.querySelector('#kagit figure[data-id="kule"]').textContent.includes("[ID:")`)), "kâğıtta kimlikler görünmüyor");
-		kontrol(/; 7 satırın/.test(await js(`document.querySelector("#aktarim-bilgi").textContent`)), "bilgi satırı güncellendi");
+		kontrol(/Kimlikli: 7/.test(await js(`document.querySelector("#aktarim-bilgi").textContent`)), "bilgi satırı güncellendi");
 
 		// Çeviri tablosu
 		await yaz("#aktarim-diller", "en, de", "change");

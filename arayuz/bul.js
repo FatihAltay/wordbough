@@ -1,7 +1,10 @@
 /*
  * Bul ve değiştir: kâğıttaki yazıda ve belgedeki bütün diyalogların cümlelerinde birlikte arar.
- * Kâğıttaki eşleşmeler CSS vurgu API'siyle boyanır (yazıya dokunulmaz). Kâğıtta değiştirme
- * insertText ile yapılır, Ctrl+Z ile geri alınır. Açık diyalogda değiştirme panelin geri al'ına girer.
+ * Kâğıttaki eşleşmeler CSS vurgu API'siyle boyanır (yazıya dokunulmaz). Kâğıtta bir paragrafın yazısı
+ * bütün olarak aranır: "A<b>da</b>" gibi biçimle bölünmüş bir kelime de bulunur.
+ * Kâğıtta değiştirme insertText ile yapılır; "Tümü"nün kâğıttaki değişiklikleri tek Ctrl+Z ile geri gelir.
+ * "Tümü"den sonra çubuktaki "Geri al" kâğıdı ve bütün diyalogları birden eski hâline döndürür.
+ * Diyalogdaki değişiklik o diyaloğun panel geçmişine de girer (panelde açık olmasa da).
  * Diyalogda yalnız görünen yazı aranır: [#ifade], [if …], => hedef gibi kısımlar atlanır.
  */
 (function () {
@@ -46,6 +49,48 @@
 
 	const ARANAN_TURLER = ["konusma", "anlatici", "secenek"];
 
+	/** Paragrafı bölen öğeler: bunların sınırında yazı birleştirilmez. */
+	const BLOK = new Set(["P", "DIV", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "LI", "BLOCKQUOTE", "FIGURE", "TABLE", "TR", "TD", "TH", "PRE", "HR", "SECTION", "ARTICLE", "BR", "IMG"]);
+
+	/**
+	 * Kâğıdın yazısını paragraflara ayırır: [{ yazi, parcalar: [{ dugum, bas }] }].
+	 * Bir paragrafın içindeki kalın, eğik, renkli parçalar tek yazı olarak birleşir. Diyalog kutuları atlanır.
+	 */
+	function paragraflar(kok) {
+		const sonuc = [];
+		let p = null;
+		const bitir = () => { if (p && p.parcalar.length) sonuc.push(p); p = null; };
+		(function gez(d) {
+			for (const c of d.childNodes) {
+				if (c.nodeType === 3) {
+					if (!c.data) continue;
+					if (!p) p = { yazi: "", parcalar: [] };
+					p.parcalar.push({ dugum: c, bas: p.yazi.length });
+					p.yazi += c.data;
+				} else if (c.nodeType === 1) {
+					if (c.matches("figure.dal-blok")) { bitir(); continue; }
+					const blok = BLOK.has(c.tagName);
+					if (blok) bitir();
+					gez(c);
+					if (blok) bitir();
+				}
+			}
+		})(kok);
+		bitir();
+		return sonuc;
+	}
+
+	/** Paragraftaki i. harfin yeri: { dugum, ofs }. son: aralığın sonu (önceki parçanın sonunda kalır). */
+	function yerBul(p, i, son) {
+		const P = p.parcalar;
+		for (let k = 0; k < P.length; k++) {
+			const bas = P[k].bas, bit = bas + P[k].dugum.data.length;
+			if (son ? i > bas && i <= bit : i >= bas && i < bit) return { dugum: P[k].dugum, ofs: i - bas };
+		}
+		const s = P[P.length - 1];
+		return { dugum: s.dugum, ofs: s.dugum.data.length };
+	}
+
 	function kur(b) {
 		// b: { kagit, D, panel, ayar, bolumAc, panelAc, kirlendi, dalBloklariniYenile, baglantiyaYaz, el }
 		const el = b.el;
@@ -56,6 +101,7 @@
 		const yeni = el("input", { type: "text", class: "bul-girdi", placeholder: "Bununla değiştir", "aria-label": "Bununla değiştir" });
 		const harf = el("input", { type: "checkbox" });
 		const sayac = el("span", { class: "bul-sayac" });
+		const geriDugmesi = el("button", { class: "mini geri-al-toplu", hidden: true, title: "Son “Tümü”nü kâğıtta ve diyaloglarda geri al", onclick: () => topluGeriAl() }, "Geri al");
 		const cubuk = el("div", { id: "bul-cubugu", hidden: true, role: "search" },
 			el("div", { class: "bul-satir" }, aranan,
 				el("label", { class: "bul-harf", title: "Büyük/küçük harfe dikkat et" }, harf, "Aa"),
@@ -65,27 +111,19 @@
 				el("button", { class: "mini", title: "Kapat (Esc)", onclick: () => kapat() }, "×")),
 			el("div", { class: "bul-satir degistir-satiri" }, yeni,
 				el("button", { class: "mini", onclick: () => birDegistir() }, "Değiştir"),
-				el("button", { class: "mini", onclick: () => tumunuDegistir() }, "Tümü")));
+				el("button", { class: "mini", onclick: () => tumunuDegistir() }, "Tümü"),
+				geriDugmesi));
 		document.body.append(cubuk);
 
 		// --- Arama ---------------------------------------------------------------------
 
-		function kagitMetinleri() {
-			const w = document.createTreeWalker(b.kagit, NodeFilter.SHOW_TEXT, {
-				acceptNode: (n) => (n.parentElement && n.parentElement.closest("figure.dal-blok") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-			});
-			const d = [];
-			let n;
-			while ((n = w.nextNode())) d.push(n);
-			return d;
-		}
 
 		function ara() {
 			const q = aranan.value, h = harf.checked;
 			liste = [];
 			if (q && b.D.belge) {
-				for (const dugum of kagitMetinleri())
-					for (const i of eslesmeler(dugum.textContent, q, h)) liste.push({ yer: "kagit", dugum, bas: i, son: i + q.length });
+				for (const p of paragraflar(b.kagit))
+					for (const i of eslesmeler(p.yazi, q, h)) liste.push({ yer: "kagit", bas: yerBul(p, i, false), son: yerBul(p, i + q.length, true) });
 				for (const id of b.kagitSirasi()) {
 					const dy = b.D.belge.diyaloglar[id];
 					const belge = C.belgeOku(dy.metin || "", b.ayar());
@@ -106,7 +144,7 @@
 
 		function aralik(x) {
 			const r = document.createRange();
-			r.setStart(x.dugum, x.bas); r.setEnd(x.dugum, x.son);
+			r.setStart(x.bas.dugum, x.bas.ofs); r.setEnd(x.son.dugum, x.son.ofs);
 			return r;
 		}
 
@@ -153,8 +191,10 @@
 
 		// --- Değiştirme ----------------------------------------------------------------
 
-		/** Bir diyalogdaki eşleşmeleri (sondan başa) değiştirir. */
+		/** Bir diyalogdaki eşleşmeleri (sondan başa) değiştirir. Döner: { id, kaynak, once, sonra }. */
 		function diyalogdaDegistir(id, hepsi) {
+			const dy = b.D.belge.diyaloglar[id];
+			const once = dy.metin || "";
 			const yaz = (belge) => {
 				const sirali = hepsi.slice().sort((a, c) => c.satir - a.satir || c.bas - a.bas);
 				for (const x of sirali) {
@@ -165,23 +205,77 @@
 			};
 			if (b.D.bolum === id && b.panel.belge) b.panel.satirlariDegistir(yaz);
 			else {
-				const dy = b.D.belge.diyaloglar[id];
-				const belge = C.belgeOku(dy.metin || "", b.ayar());
+				const belge = C.belgeOku(once, b.ayar());
 				yaz(belge);
-				dy.metin = C.belgeYaz(belge);
-				b.dalBloklariniYenile(id);
-				b.baglantiyaYaz(id);
-				b.kirlendi();
+				diyalogaYaz(id, C.belgeYaz(belge));
+				b.panel.gecmiseEkle(dy, once);
 			}
+			return { id, kaynak: dy, once, sonra: dy.metin || "" };
 		}
 
-		function kagittaDegistir(x) {
+		/** Panelde açık olmayan diyaloğun metnini değiştirir. */
+		function diyalogaYaz(id, metin) {
+			b.D.belge.diyaloglar[id].metin = metin;
+			b.dalBloklariniYenile(id);
+			b.baglantiyaYaz(id);
+			b.kirlendi();
+		}
+
+		function kagittaDegistir(r) {
 			const sec = getSelection();
 			sec.removeAllRanges();
-			sec.addRange(aralik(x));
+			sec.addRange(r);
 			b.kagit.focus();
 			if (yeni.value) document.execCommand("insertText", false, yeni.value);
 			else document.execCommand("delete");
+		}
+
+		// --- "Tümü"nü geri alma ---------------------------------------------------------
+		// toplu: { adim: kâğıtta yapılan değişiklik sayısı, iz: kâğıdın değişiklik sonrası yazısı,
+		//          diyaloglar: [{ id, kaynak, once, sonra }], durum: "yapildi" | "geri" }
+		let toplu = null, kendimiz = false;
+		const kagitIzi = () => paragraflar(b.kagit).map((p) => p.yazi).join("\n");
+
+		function kagidiGeriAl(yon) {
+			if (!toplu || !toplu.adim) return true;
+			if (kagitIzi() !== toplu.iz) return false;
+			kendimiz = true;
+			try {
+				b.kagit.focus();
+				for (let k = 0; k < toplu.adim; k++) document.execCommand(yon < 0 ? "undo" : "redo");
+			} finally { kendimiz = false; }
+			toplu.iz = kagitIzi();
+			return true;
+		}
+
+		/** Ctrl+Z / Ctrl+Y kâğıtta "Tümü"nün hemen arkasından gelirse kâğıttaki bütün değişiklikler birden. */
+		b.kagit.addEventListener("beforeinput", (e) => {
+			if (kendimiz || !toplu || !toplu.adim) return;
+			const geri = e.inputType === "historyUndo", ileri = e.inputType === "historyRedo";
+			if (!(geri && toplu.durum === "yapildi") && !(ileri && toplu.durum === "geri")) return;
+			if (kagitIzi() !== toplu.iz) { toplu = null; geriDugmesi.hidden = true; return; }
+			e.preventDefault();
+			kagidiGeriAl(geri ? -1 : 1);
+			toplu.durum = geri ? "geri" : "yapildi";
+			geriDugmesi.hidden = toplu.durum !== "yapildi";
+		});
+
+		/** "Geri al" düğmesi: kâğıdı ve diyalogları "Tümü"den önceki hâline döndürür. */
+		function topluGeriAl() {
+			if (!toplu || toplu.durum !== "yapildi") return;
+			let olmayan = 0;
+			if (!kagidiGeriAl(-1)) olmayan += toplu.adim;
+			for (const d of toplu.diyaloglar) {
+				const dy = b.D.belge && b.D.belge.diyaloglar[d.id];
+				if (!dy || dy !== d.kaynak || (dy.metin || "") !== d.sonra) { olmayan++; continue; }
+				if (b.D.bolum === d.id && b.panel.belge) b.panel.metniDegistir(d.once);
+				else { diyalogaYaz(d.id, d.once); b.panel.gecmiseEkle(dy, d.sonra); }
+			}
+			toplu = null;
+			geriDugmesi.hidden = true;
+			simdiki = -1;
+			ara();
+			b.bildir(olmayan ? t("Geri alındı; sonradan değişen yerler olduğu gibi bırakıldı.") : t("Geri alındı."), !!olmayan);
 		}
 
 		const diyalogaUymaz = () => YASAK_YENI.test(yeni.value);
@@ -192,7 +286,8 @@
 			const x = liste[simdiki];
 			if (!x) return;
 			if (x.yer !== "kagit" && diyalogaUymaz()) return uyar();
-			if (x.yer === "kagit") kagittaDegistir(x);
+			toplu = null; geriDugmesi.hidden = true;
+			if (x.yer === "kagit") kagittaDegistir(aralik(x));
 			else diyalogdaDegistir(x.id, [x]);
 			// Yeni yazının içinde aranan yazı geçiyorsa onları atla: sıradaki eşleşme değiştirilenden sonraki
 			const icinde = eslesmeler(yeni.value, aranan.value, harf.checked).length;
@@ -207,12 +302,15 @@
 			if (!liste.length) return;
 			const atlanan = diyalogaUymaz() ? liste.filter((x) => x.yer === "diyalog").length : 0;
 			const toplam = liste.length - atlanan;
-			// Kâğıt: sondan başa, böylece önceki eşleşmelerin yeri kaymaz
-			const kagittakiler = liste.filter((x) => x.yer === "kagit").reverse();
-			for (const x of kagittakiler) kagittaDegistir(x);
+			// Kâğıt: aralıklar canlıdır, her değişiklikte kendiliğinden kayar; yine de sondan başa gidilir
+			const araliklar = liste.filter((x) => x.yer === "kagit").map(aralik).reverse();
+			for (const r of araliklar) kagittaDegistir(r);
 			const gruplar = new Map();
 			for (const x of liste) if (x.yer === "diyalog") { if (!gruplar.has(x.id)) gruplar.set(x.id, []); gruplar.get(x.id).push(x); }
-			if (!atlanan) for (const [id, hepsi] of gruplar) diyalogdaDegistir(id, hepsi);
+			const diyaloglar = [];
+			if (!atlanan) for (const [id, hepsi] of gruplar) diyaloglar.push(diyalogdaDegistir(id, hepsi));
+			toplu = { adim: araliklar.length, iz: kagitIzi(), diyaloglar, durum: "yapildi" };
+			geriDugmesi.hidden = !toplam;
 			simdiki = -1;
 			ara();
 			if (atlanan) uyar();
@@ -262,8 +360,8 @@
 		const tazele = () => { if (cubuk.hidden) return; clearTimeout(zaman); zaman = setTimeout(ara, 200); };
 		new MutationObserver(tazele).observe(b.kagit, { childList: true, subtree: true, characterData: true });
 
-		return { ac, kapat, acikMi: () => !cubuk.hidden, ara: tazele, liste: () => liste };
+		return { ac, kapat, acikMi: () => !cubuk.hidden, ara: tazele, liste: () => liste, geriAl: topluGeriAl };
 	}
 
-	window.BulDegistir = { kur, eslesmeler, yasakAraliklar, katla };
+	window.BulDegistir = { kur, eslesmeler, yasakAraliklar, katla, paragraflar };
 })();

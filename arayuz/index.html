@@ -45,6 +45,8 @@
 	</button>
 </header>
 
+<nav id="sekmeler" role="tablist" aria-label="Açık belgeler"></nav>
+
 <div id="bicim">
 	<select id="paragraf" title="Paragraf türü">
 		<option value="p">Normal</option>
@@ -80,6 +82,7 @@
 		<div class="sol-ust">
 			<button id="btn-yeni" class="ana" title="Yeni belge">Yeni</button>
 			<input id="ara" type="search" placeholder="Ara">
+			<button id="btn-tarif" title="Olayı anlatarak bütün belgelerde ara (Ctrl+Shift+F)">Tarifle ara…</button>
 		</div>
 		<nav id="belgeler" aria-label="Belgeler"></nav>
 		<div id="anahat-kap">
@@ -152,14 +155,14 @@
 	<h2>Oyuna aktar</h2>
 	<p class="kucuk" id="aktarim-bilgi"></p>
 	<h3>Çeviri</h3>
-	<div class="aktarim-satir"><button id="btn-kimlik-ver">Satırlara çeviri kimliği ver</button><span class="kucuk">Her cümleye ve seçeneğe değişmeyen bir <code>[ID:…]</code> anahtarı ekler. Yazı sonradan değişse de çevirisi kaybolmaz.</span></div>
+	<div class="aktarim-satir"><button id="btn-kimlik-ver" title="Her satıra değişmeyen bir [ID:…] ekler; yazı değişse de çevirisi kaybolmaz">Satırlara çeviri kimliği ver</button></div>
 	<div class="aktarim-satir"><label class="kucuk">Yazıldığı dil <input id="aktarim-kaynak-dil" placeholder="tr" spellcheck="false" size="5"></label><label class="kucuk">Çevrilecek diller <input id="aktarim-diller" placeholder="en, de" spellcheck="false"></label><button id="btn-ceviri-csv">Çeviri tablosu (CSV)…</button></div>
-	<p class="kucuk uyari-notu">Oyun motorunun yerelleştirme ayarlarında yedek dili (fallback) yazıldığı dile ayarla. Yoksa henüz çevrilmemiş satırlarda oyuncu yazı yerine kimliği görür.</p>
-	<div class="aktarim-satir"><button id="btn-ceviri-al">Çeviriyi geri al (CSV)…</button><label class="kucuk">Dil <input id="aktarim-al-dil" placeholder="en" spellcheck="false" size="5"></label><span class="kucuk">Tablodaki bir dilin sütununu belgeye yazar. Önce belgenin bir kopyasını al.</span></div>
+	<p class="kucuk uyari-notu">Motorda yedek dili (fallback) yazıldığı dile ayarla.</p>
+	<div class="aktarim-satir"><button id="btn-ceviri-al" title="Tablodaki bir dilin sütununu belgeye yazar">Çeviriyi geri al (CSV)…</button><label class="kucuk">Dil <input id="aktarim-al-dil" placeholder="en" spellcheck="false" size="5"></label><span class="kucuk">Önce kopya al.</span></div>
 	<h3>Seslendirme</h3>
-	<div class="aktarim-satir"><button id="btn-ses-word">Seslendirme senaryosu (Word)…</button><button id="btn-ses-csv">Seslendirme listesi (CSV)…</button><span class="kucuk">Her karakterin replikleri ayrı, numaralı, ses dosyasının adıyla.</span></div>
+	<div class="aktarim-satir"><button id="btn-ses-word" title="Karakter karakter, ses dosyası adlarıyla">Seslendirme senaryosu (Word)…</button><button id="btn-ses-csv" title="Karakter karakter, ses dosyası adlarıyla">Seslendirme listesi (CSV)…</button></div>
 	<h3>Başka diyalog araçları</h3>
-	<div class="aktarim-satir"><button id="btn-ink">Ink (.ink)…</button><button id="btn-yarn">Yarn Spinner (.yarn)…</button><span class="kucuk">Seçenekler, koşullar, değişkenler ve komutlar çevrilir; çevrilemeyen satırlar yorum olarak kalır.</span></div>
+	<div class="aktarim-satir"><button id="btn-ink" title="Çevrilemeyen satırlar yorum olarak kalır">Ink (.ink)…</button><button id="btn-yarn" title="Çevrilemeyen satırlar yorum olarak kalır">Yarn Spinner (.yarn)…</button></div>
 	<div class="dialog-dugmeler"><button id="btn-aktarim-kapat" class="ana">Kapat</button></div>
 </dialog>
 
@@ -179,7 +182,7 @@
 		<label>Mesajın <textarea id="gb-mesaj" rows="7" maxlength="5000" placeholder="Ne oldu, ne bekliyordun? En az 10 harf."></textarea></label>
 		<label class="satir"><input type="checkbox" id="gb-sistem" checked> <span>Sürüm ve sistem bilgisini ekle</span></label>
 	</div>
-	<p class="kucuk">Gönder'e basınca e-posta programın hazır bir iletiyle açılır; uygulama kendisi hiçbir şey göndermez. E-posta programın yoksa doğrudan şu adrese yaz: <code id="gb-adres"></code> <button id="btn-gb-kopyala" class="mini" title="Adresi kopyala">Kopyala</button></p>
+	<p class="kucuk">E-posta programın yoksa doğrudan şu adrese yaz: <code id="gb-adres"></code> <button id="btn-gb-kopyala" class="mini" title="Adresi kopyala">Kopyala</button></p>
 	<div class="dialog-dugmeler"><button id="btn-gb-iptal">Vazgeç</button><button id="btn-gb-gonder" class="ana">Gönder</button></div>
 </dialog>
 
@@ -213,6 +216,10 @@
 <script src="kisayollar.js"></script>
 <script src="panel.js"></script>
 <script src="bul.js"></script>
+<script src="karakter_secici.js"></script>
+<script src="../ortak/tarif_ara.js"></script>
+<script src="tarif.js"></script>
+<script src="sekmeler.js"></script>
 <script src="karsilastir.js"></script>
 <script src="uygulama.js"></script>
 </body>

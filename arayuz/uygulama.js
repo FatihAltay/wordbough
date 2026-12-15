@@ -16,7 +16,7 @@
 	C.ceviri = t;
 	window.DugumEtiketleri.ceviri = t;
 	// Kullanıcının kendi yazdıkları (kâğıt, cümleler, seçenekler, adlar) çevrilmez:
-	const KULLANICI_YAZISI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b, .etiket-rozet span, .etiket-girdi, .not-rozet, .deg-ad, .fark-sol, .fark-sag, .karsilastir-pencere h2";
+	const KULLANICI_YAZISI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b, .etiket-rozet span, .etiket-girdi, .not-rozet, .deg-ad, .fark-sol, .fark-sag, .karsilastir-pencere h2, .sekme-ad, .tarif-ozet, .tarif-belge, .karakter-secenegi, .karakter-listesi-baslik";
 	Dil.izle(document.body, KULLANICI_YAZISI);
 	const eskiConfirm = window.confirm.bind(window), eskiPrompt = window.prompt.bind(window);
 	window.confirm = (m) => eskiConfirm(Dil.metniCevir(m));
@@ -197,6 +197,7 @@
 	let liste = [];
 	async function listeyiYenile() {
 		liste = await masa.listele();
+		sekme.ayikla(liste.map((x) => x.ad));
 		listeyiCiz();
 	}
 
@@ -221,8 +222,9 @@
 					if (!confirm(`“${b.ad}” silinsin mi? Dosya çöp klasörüne taşınır, yedeklerdeki eski sürümleri kalır.`)) return;
 					await masa.sil(b.ad);
 					if (D.ad === b.ad) { D.ad = null; D.belge = null; }
+					sekme.silindi(b.ad);
 					await listeyiYenile();
-					if (!D.ad) { if (liste[0]) await ac(liste[0].ad); else await yeniBelge(); }
+					if (!D.ad) { const s = sekme.liste()[0] || (liste[0] && liste[0].ad); if (s) await ac(s); else await yeniBelge(); }
 				} }, "×")));
 		}
 	}
@@ -250,6 +252,8 @@
 		await kaydet();
 		const r = await masa.oku(ad);
 		if (!r) return bildir("Belge açılamadı.", true);
+		const onceki = D.ad;
+		localStorage.setItem(KIMLIK.kimlik + ":son-belge", ad);
 		D.ad = ad;
 		D.belge = Object.assign(bosBelge(ad), r.veri);
 		D.kirli = false;
@@ -264,12 +268,15 @@
 		baglantiIzle();
 		const ilk = Object.keys(D.belge.diyaloglar)[0];
 		if (ilk) bolumAc(ilk, false); else panel.bos();
+		sekme.acildi(ad, onceki);
 	}
 
 	function durumYaz(m, hata) {
 		const d = $("#kayit-durumu");
 		d.textContent = m;
 		d.classList.toggle("hata", !!hata);
+		const nokta = document.querySelector("#sekmeler .sekme.etkin .sekme-kirli");
+		if (!!nokta !== !!D.kirli) sekme.ciz();
 	}
 
 	/** Kâğıdın içeriği: diyalog blokları boş yer tutucu olarak saklanır (asıl hâli diyaloglar'da). */
@@ -316,6 +323,7 @@
 		await kaydet();
 		try {
 			const ad = await masa.yenidenAdlandir(D.ad, yeni);
+			sekme.adDegisti(D.ad, ad);
 			D.ad = null;
 			await listeyiYenile();
 			await ac(ad);
@@ -424,6 +432,12 @@
 	const panel = new window.DalPaneli($("#panel"), {
 		ayar,
 		karakterler,
+		/** Karakter seçiciden eklenen yeni karakter: satırdan silinse de listede kalsın diye belgeye yazılır. */
+		karakterEkle: (ad) => {
+			if (!D.belge || !ad || karakterler().includes(ad)) return;
+			D.belge.karakterler = [...(D.belge.karakterler || []), ad];
+			kirlendi();
+		},
 		bildir,
 		tumMetin: () => (D.belge ? Object.values(D.belge.diyaloglar).map((b) => b.metin).join("\n") : ""),
 		/** Portre: <klasör>/<karakter>_<ifade>.png, yoksa _normal.png. */
@@ -451,6 +465,12 @@
 
 	// --- Bul ve değiştir (arayuz/bul.js) -------------------------------------------------
 	const bul = window.BulDegistir.kur({ kagit, D, panel, ayar, el, bildir, kagitSirasi, bolumAc, panelAc, kirlendi, dalBloklariniYenile, baglantiyaYaz });
+
+	// --- Sekmeler (arayuz/sekmeler.js) ------------------------------------------------
+	const sekme = window.Sekmeler.kur({ el, kap: $("#sekmeler"), D, ac: (ad) => ac(ad), yeniBelge: () => yeniBelge() });
+
+	// --- Tarifle ara (arayuz/tarif.js) -------------------------------------------------
+	const tarif = window.TarifPenceresi.kur({ kagit, D, ayar, el, kagitSirasi, bolumAc, panelAc, panel, ac: (ad) => ac(ad), masa, bildir });
 
 	let dalZaman = 0;
 	function dalBloklariniYenileGecikmeli(id) { clearTimeout(dalZaman); dalZaman = setTimeout(() => dalBloklariniYenile(id), 250); }
@@ -486,7 +506,7 @@
 		D.bolum = id;
 		$("#bolum-sec").value = id;
 		const b = D.belge.diyaloglar[id];
-		panel.yukle({ id, ad: b.ad, metin: b.metin, konum: b.konum || {} });
+		panel.yukle({ id, ad: b.ad, metin: b.metin, konum: b.konum || {}, kaynak: b });
 		baglantiDugmesi();
 		dalBloklariniYenile();
 		if (odakla) { const f = kagit.querySelector(`figure.dal-blok[data-id="${id}"]`); if (f) f.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
@@ -509,6 +529,11 @@
 			case "tema": return temaDegistir();
 			case "bul": return bul.ac(false);
 			case "bul-degistir": return bul.ac(true);
+			case "tarif": return tarif.ac();
+			case "sekme-yeni": return yeniBelge();
+			case "sekme-kapat": return sekme.kapatSimdiki();
+			case "sekme-sonraki": return sekme.sonraki();
+			case "sekme-onceki": return sekme.onceki();
 			default:
 				// Dallar paneli eylemleri yalnız panel açıkken; silme ve deneme yalnız son tıklama paneldeyken
 				if ($("#sag").hidden) return;
@@ -646,7 +671,7 @@
 		const satir = A.cevrilecekSatirlar(bolumler, ayar());
 		const kimlikli = satir.filter((s) => s.kimlik).length;
 		$("#aktarim-bilgi").textContent = bolumler.length
-			? t("Bu belgede {n} diyalog ve {satir} satır var; {kimlikli} satırın çeviri kimliği var.", { n: bolumler.length, satir: satir.length, kimlikli })
+			? t("Diyalog: {n} · Satır: {satir} · Kimlikli: {kimlikli}", { n: bolumler.length, satir: satir.length, kimlikli })
 			: t("Bu belgede henüz diyalog yok. Önce + Diyalog ile bir diyalog ekle.");
 		$("#aktarim").querySelectorAll(".aktarim-satir button").forEach((b) => (b.disabled = !bolumler.length));
 		const diller = localStorage.getItem(KIMLIK.kimlik + ":ceviri-dilleri");
@@ -1184,6 +1209,7 @@
 		$("#btn-sol").addEventListener("click", () => { $("#sol").hidden = !$("#sol").hidden; });
 		$("#btn-yeni").addEventListener("click", () => yeniBelge());
 		$("#ara").addEventListener("input", listeyiCiz);
+		$("#btn-tarif").addEventListener("click", () => tarif.ac());
 		$("#belge-adi").addEventListener("change", yenidenAdlandir);
 		$("#belge-adi").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); if (e.key === "Escape") { e.target.value = D.ad; e.target.blur(); } });
 		$("#btn-word").addEventListener("click", wordKaydet);
@@ -1290,7 +1316,7 @@
 			const ad = window.Kisayollar.tusAdi(e);
 			if (!ad) return;
 			const ey = window.Kisayollar.bul("tus", ad);
-			if (!ey) return;
+			if (!ey || ey.yazarken) return; // yazarken çalışanlar (konuşanı seç) kendi kutularında dinlenir
 			const yaziyor = e.target.closest && e.target.closest("input, textarea, select, [contenteditable], #kagit");
 			if (yaziyor && !/^(Ctrl|Alt)\+/.test(ad) && !/^F\d+$/.test(ad)) return; // yazarken düz tuşlar yazıya gider
 			if (document.querySelector("dialog[open]")) return;
@@ -1323,8 +1349,12 @@
 		await listeyiYenile();
 		const baslangic = await masa.baslangicDosyasi();
 		if (baslangic) await dosyaAc(baslangic);
-		else if (liste.length) await ac(liste[0].ad);
-		else {
+		else if (liste.length) {
+			// Geçen sefer açık olan belge (sekmelerde hangisi etkinse); yoksa listenin ilki
+			const son = localStorage.getItem(KIMLIK.kimlik + ":son-belge");
+			const ad = [son, ...sekme.liste()].find((x) => x && liste.some((b) => b.ad === x)) || liste[0].ad;
+			await ac(ad);
+		} else {
 			await yeniBelge(t("İlk hikâyem"));
 			kagit.innerHTML = Dil.kod() !== "tr" ? t("İlk hikâyem (giriş)") : "<h1>İlk hikâyem</h1><p>Buraya yazmaya başla. Bir konuşmanın dallanmasını istediğin yerde üstteki <b>+ Diyalog</b>'a bas: dalları sağdaki panelde kurarsın, kâğıtta da iç içe görünür.</p><p><br></p>";
 			anahatCiz();
@@ -1333,6 +1363,6 @@
 		panelAc(localStorage.getItem("panel-acik") === "1");
 	}
 
-	window.Masa = { D, panel, bul, guncellemeBilgisi: () => guncellemeBilgisi, ac, kaydet, farkliKaydet, dosyaAc, diyalogEkle, panelAc, bolumAc, bloklar, yeniBelge, listeyiYenile };
+	window.Masa = { D, panel, bul, tarif, sekme, guncellemeBilgisi: () => guncellemeBilgisi, ac, kaydet, farkliKaydet, dosyaAc, diyalogEkle, panelAc, bolumAc, bloklar, yeniBelge, listeyiYenile };
 	baslat().catch((e) => bildir("Başlatılamadı: " + e.message, true));
 })();

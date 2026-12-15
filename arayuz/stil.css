@@ -507,3 +507,57 @@ dialog h3 { margin: 16px 0 6px; font-size: 14px; color: var(--kursun); text-tran
 .etiket-hizli .mini.secili { background: var(--etiket-renk); color: #fff; }
 .kimlik-rozet { flex: none; font-size: 10px; padding: 0 4px; border: 1px solid var(--ince); border-radius: 3px; color: var(--kursun); opacity: .7; cursor: help; align-self: center; }
 .islem-sec { width: auto; min-width: 46px; }
+
+/* Karakter seçici (cümle yazarken Tab) */
+.karakter-listesi { position: fixed; z-index: 60; min-width: 170px; max-width: 280px; background: var(--yuzey); color: var(--murekkep); border: 1px solid var(--cizgi); border-radius: 6px; box-shadow: 0 6px 20px var(--golge); padding: 4px; font-size: 13px; }
+.karakter-listesi-baslik { padding: 2px 6px 4px; color: var(--kursun); font-size: 11.5px; border-bottom: 1px solid var(--ince); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.karakter-listesi > div:last-child { max-height: 260px; overflow-y: auto; }
+.karakter-secenegi { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.karakter-secenegi kbd { margin-left: auto; font: 10.5px/1 inherit; color: var(--kursun); border: 1px solid var(--cizgi); border-radius: 3px; padding: 1px 4px; }
+.karakter-secenegi.secili { background: var(--mavi); color: var(--yuzey); }
+.karakter-secenegi.secili kbd { color: inherit; border-color: currentColor; }
+.karakter-secenegi.simdiki { font-weight: 600; }
+.karakter-secenegi.anlatici { font-style: italic; }
+.karakter-secenegi.yeni { color: var(--yesil); }
+.karakter-secenegi.yeni.secili { color: var(--yuzey); background: var(--yesil); }
+
+/* Tarifle ara */
+#btn-tarif { text-align: left; }
+#tarif-paneli { position: fixed; z-index: 40; width: min(560px, calc(100vw - 32px)); max-height: min(70vh, 620px); display: flex; flex-direction: column; background: var(--yuzey); color: var(--murekkep); border: 1px solid var(--cizgi); border-radius: 8px; box-shadow: 0 10px 30px var(--golge); padding: 10px; gap: 6px; }
+#tarif-paneli[hidden] { display: none; }
+.tarif-ust { display: flex; align-items: center; gap: 8px; }
+.tarif-girdi { flex: 1; font-size: 14px; padding: 6px 9px; }
+.tarif-kapsam { display: flex; align-items: center; gap: 4px; color: var(--kursun); font-size: 12px; white-space: nowrap; cursor: pointer; }
+.tarif-durum { color: var(--kursun); padding: 0 2px; }
+.tarif-liste { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.tarif-sonuc { padding: 7px 9px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+.tarif-sonuc.secili { background: var(--uzerinde); border-color: var(--cizgi); }
+.tarif-yer { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--kursun); margin-bottom: 3px; }
+.tarif-belge { color: var(--murekkep); }
+.tarif-puan { width: 34px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--yesil) var(--puan), var(--ince) var(--puan)); flex: none; }
+.tarif-ozet { font-size: 13px; line-height: 1.45; }
+.tarif-ozet mark { background: color-mix(in srgb, #e8b54a 55%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+@keyframes tarif-parla { from { background: color-mix(in srgb, #e8b54a 45%, transparent); } to { background: transparent; } }
+.tarif-parla { animation: tarif-parla 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) { .tarif-parla { animation: none; outline: 2px solid #e8b54a; } }
+
+/* Dar pencerede üst çubuk taşmasın: belge adı ve kayıt durumu daralır, düğmeler gerekirse alt satıra geçer */
+#ust { flex-wrap: wrap; row-gap: 6px; }
+#ust > button, #ust > .ayrac-dikey { flex-shrink: 0; white-space: nowrap; }
+#belge-adi { flex: 0 1 340px; width: auto; min-width: 110px; }
+#kayit-durumu { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+
+/* Sekmeler */
+#sekmeler { display: flex; align-items: flex-end; gap: 2px; padding: 4px 10px 0; background: var(--ust); overflow-x: auto; scrollbar-width: thin; min-height: 34px; }
+.sekme { display: flex; align-items: center; gap: 6px; max-width: 220px; min-width: 90px; height: 30px; padding: 0 6px 0 12px; border-radius: 7px 7px 0 0; color: var(--ust-yazi); background: color-mix(in srgb, var(--ust-yazi) 7%, transparent); cursor: pointer; font-size: 12.5px; flex: 0 1 auto; user-select: none; }
+.sekme:hover { background: color-mix(in srgb, var(--ust-yazi) 14%, transparent); }
+.sekme.etkin { background: var(--yuzey-2); color: var(--murekkep); font-weight: 600; }
+.sekme.suruklenen { opacity: .5; }
+.sekme:focus-visible { outline: 2px solid var(--mavi); outline-offset: -2px; }
+.sekme-ad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.sekme-kirli { color: var(--kursun); font-size: 16px; line-height: 1; }
+.sekme-kapat { border: 0; background: transparent; color: inherit; width: 20px; height: 20px; padding: 0; border-radius: 4px; line-height: 1; font-size: 15px; opacity: .6; flex: none; }
+.sekme-kapat:hover { opacity: 1; background: color-mix(in srgb, currentColor 15%, transparent); }
+.sekme-kapat[hidden] { display: none; }
+.sekme-yeni { border: 0; background: transparent; color: var(--ust-yazi); width: 28px; height: 28px; font-size: 18px; line-height: 1; padding: 0; border-radius: 6px; margin-bottom: 1px; flex: none; }
+.sekme-yeni:hover { background: color-mix(in srgb, var(--ust-yazi) 14%, transparent); }
