@@ -1,5 +1,6 @@
 // Belgeyi Word (.docx) dosyasına çevirir. Arayüz belgeyi düz "bloklar" listesi olarak gönderir:
 //   { tur: "h1"|"h2"|"h3"|"p"|"ul"|"ol"|"alinti"|"diyalog"|"ayrac", hiza, seviye, parcalar: [{ metin, kalin, italik, alti, ustu, font, boyut, renk }] }
+//   senaryo: { tur: "senaryo", sn: "sahne"|"eylem"|"karakter"|"parantez"|"diyalog"|"gecis", parcalar }
 //   diyalog: { tur: "diyalog", ad, satirlar: [{ derinlik, tur: "konusma"|"anlatici"|"secenek"|"kosul"|"bag"|"son"|"bilgi", karakter, metin }] }
 
 const {
@@ -66,6 +67,20 @@ function diyalogParagraflari(b, ayarlar) {
 	return sonuc;
 }
 
+// Senaryo öğeleri: A4'te yazı alanı 9026 twip; girintiler sinema senaryosu düzenine yakın.
+const SENARYO_FONT = "Courier New";
+function senaryoBicimi(sn) {
+	const once = 240;
+	switch (sn) {
+		case "sahne": return { spacing: { before: 360, after: 120 }, keepNext: true };
+		case "karakter": return { indent: { left: 3400 }, spacing: { before: once, after: 0 }, keepNext: true };
+		case "parantez": return { indent: { left: 2600, right: 2200 }, spacing: { before: 0, after: 0 }, keepNext: true };
+		case "diyalog": return { indent: { left: 1800, right: 1600 }, spacing: { before: 0, after: 0 } };
+		case "gecis": return { alignment: AlignmentType.RIGHT, spacing: { before: once, after: once } };
+		default: return { spacing: { before: once, after: 0 } };
+	}
+}
+
 async function docxYap(bloklar, ayarlar = {}) {
 	const font = ayarlar.font || "Times New Roman";
 	const boyut = ayarlar.boyut || 12;
@@ -78,6 +93,7 @@ async function docxYap(bloklar, ayarlar = {}) {
 		if (b.tur === "ul") ozellik.bullet = { level: Math.min(b.seviye || 0, 8) };
 		if (b.tur === "ol") ozellik.numbering = { reference: "numarali", level: Math.min(b.seviye || 0, 8) };
 		if (b.tur === "alinti") Object.assign(ozellik, { indent: { left: 567 }, border: { left: { style: BorderStyle.SINGLE, size: 12, color: "B8BED0", space: 8 } } });
+		if (b.tur === "senaryo") Object.assign(ozellik, senaryoBicimi(b.sn), { children: (b.parcalar || []).map((p) => kosu(p, { font: SENARYO_FONT, size: 24, bold: b.sn === "sahne" || !!p.kalin || undefined })) });
 		if (b.tur === "ayrac") Object.assign(ozellik, { children: [new TextRun({ text: "* * *" })], alignment: AlignmentType.CENTER });
 		cocuklar.push(new Paragraph(ozellik));
 	}

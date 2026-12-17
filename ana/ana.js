@@ -66,6 +66,17 @@ function eskiYedekleriBul() {
 	return [...new Set(bulunan)];
 }
 
+/** WORDBOUGH_EKRAN (ekranın adından bir parça, ör. "M70F"): pencere o ekranda, tam boy açılır. Testler için. */
+function ekranaYerlestir(p) {
+	const ad = process.env.WORDBOUGH_EKRAN;
+	if (!ad) return;
+	const { screen } = require("electron");
+	const ekran = screen.getAllDisplays().find((d) => String(d.label || "").toLowerCase().includes(ad.toLowerCase()));
+	if (!ekran) return;
+	p.setBounds(ekran.workArea);
+	p.maximize();
+}
+
 function pencereAc() {
 	pencere = new BrowserWindow({
 		width: 1440, height: 900, minWidth: 900, minHeight: 600,
@@ -75,6 +86,7 @@ function pencereAc() {
 		autoHideMenuBar: true,
 		webPreferences: { preload: path.join(__dirname, "onyukle.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true },
 	});
+	ekranaYerlestir(pencere);
 	pencere.loadFile(path.join(__dirname, "..", "arayuz", "index.html"));
 	// Bağlantılar uygulamanın içinde değil, tarayıcıda açılsın
 	pencere.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });

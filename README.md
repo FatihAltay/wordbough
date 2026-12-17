@@ -58,6 +58,14 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 - **Sekmeler**: açtığın belgeler üstte sekme olarak durur. Tıklayınca o belgeye geçilir. **+** ya da **Ctrl+T** yeni belge açar. **×**, orta tık ya da **Ctrl+W** sekmeyi kapatır; belge silinmez. **Ctrl+Tab** / **Ctrl+Shift+Tab** sekmeler arasında gezer. Sekmeler sürüklenerek sıralanır ve uygulama yeniden açılınca geri gelir.
 - **Tarifle ara** (**Ctrl+Shift+F** ya da soldaki **Tarifle ara…**): tam kelimeleri hatırlamadığın bir olayı anlatırsın, örneğin "anahtarı paspasın altında bulduğu yer". Bütün belgelerdeki paragraflar ve diyalog düğümleri benzerliğe göre sıralanır; tıklayınca ya da Enter'a basınca oraya gidilir. Ekler, kelime sırası, yazım hataları ve Türkçe harf kullanılıp kullanılmaması önemli değildir. İnternet gerekmez.
 - **Konuşanı seç** (cümle yazarken **Tab**): konuşanların listesi açılır, son zamanlarda en çok kullanılan en üstte. **↑↓** ve **Enter**, sıra numarası ya da fareyle seçilir. Harf yazmak listeyi süzer, listede olmayan bir ad yazılırsa yeni karakter olarak eklenir. Tuş, Ayarlar > Kısayollar'dan değiştirilebilir.
+- **Senaryo**: paragraf türü listesinin **Senaryo** bölümünde sinema senaryosu öğeleri var: **Sahne**, **Eylem**, **Karakter**, **Parantez**, **Diyalog**, **Geçiş**. Kısayolları **Ctrl+1 … Ctrl+6**, normal yazıya dönmek **Ctrl+7**. Senaryo öğeleri Courier ile, senaryo girintileriyle yazılır; sahne, karakter ve geçiş büyük harfle görünür. Sahneler İçindekiler'de listelenir.
+  - **Enter** satır sonunda sıradaki öğeye geçer: sahneden eyleme, karakterden diyaloğa, diyalogdan yeni karaktere. Boş öğede Enter eylem yapar, boş eylemde Enter normal yazıya döner.
+  - **Tab** öğenin türünü sırayla değiştirir (**Shift+Tab** geri). Boş bir normal paragrafta Tab senaryoya eylemle başlar.
+  - Boş diyalog satırında **(** yazmak parantez açar.
+  - Karakter yazarken bilinen adlar tamamlanır; **Enter** ya da **Tab** kabul eder.
+  - **Diyaloğa çevir**: imleç bir senaryo parçasındayken (ya da senaryo paragrafları seçiliyken) üst çubukta çıkar. O parçayı seçenek ve koşul eklenebilen bir diyaloğa çevirir. Karakter ve diyalog konuşma satırı, eylem anlatıcı satırı olur. Sahne, geçiş ve parantez oyunda görünmeyen not satırları olur.
+  - **Senaryoya çevir** (Dallar panelinin üstünde): seçeneksiz, koşulsuz bir diyaloğu kâğıtta yeniden senaryo paragraflarına çevirir. **Ctrl+Z** iki kez basılınca geri alınır.
+  - Word ve PDF çıktısında senaryo öğeleri aynı düzende yazılır.
 
 ## Dallanan diyaloglar
 
@@ -95,6 +103,8 @@ Hepsi **⚙ Ayarlar → Kısayollar**'dan değiştirilebilir: atamaya tıkla, ye
 | Düğümü çoğalt | Ctrl + sol tık |
 | Düğümden dene | Ctrl + sağ tık |
 | Boşlukta yeni düğüm | Çift tık |
+| Senaryo: Sahne, Eylem, Karakter, Parantez, Diyalog, Geçiş | Ctrl + 1 … Ctrl + 6 |
+| Normal yazıya dön | Ctrl + 7 |
 
 Düz sol tık seçmek ve kaydırmak için ayrılmıştır; düğümü taşımak için Shift basılı tutup sürükle.
 
@@ -235,6 +245,14 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 - **Tabs**: documents you open stay as tabs at the top. Click one to switch; **+** or **Ctrl+T** opens a new document, **×**, middle click or **Ctrl+W** closes a tab (the document is not deleted), **Ctrl+Tab** / **Ctrl+Shift+Tab** move between tabs. Drag tabs to reorder them. Tabs come back when the app is reopened.
 - **Search by description** (**Ctrl+Shift+F** or **Search by description…** on the left): describe a scene whose exact words you don't remember, for example "where she finds the key under the doormat". Paragraphs and dialogue nodes in every document are ranked by similarity; click a result or press Enter to go there. Word endings, word order, typos and missing Turkish letters don't matter. No internet needed.
 - **Pick the speaker** (**Tab** while writing a line): a list of speakers opens, with the ones you used most recently on top. Choose with **↑↓** and **Enter**, its number, or the mouse. Typing letters filters the list; a name that isn't listed is added as a new character. The key can be changed in Settings > Shortcuts.
+- **Screenplay**: the **Screenplay** part of the paragraph type list has screenplay elements: **Scene**, **Action**, **Character**, **Parenthetical**, **Dialogue**, **Transition**. Their shortcuts are **Ctrl+1 … Ctrl+6**; **Ctrl+7** goes back to normal text. Screenplay elements are set in Courier with screenplay indents; scene headings, characters and transitions show in capitals. Scenes are listed in Contents.
+  - **Enter** at the end of an element moves to the next one: scene to action, character to dialogue, dialogue to a new character. Enter on an empty element makes it an action; Enter on an empty action goes back to normal text.
+  - **Tab** cycles the element type (**Shift+Tab** goes back). In an empty normal paragraph, Tab starts the screenplay with an action.
+  - Typing **(** on an empty dialogue line opens a parenthetical.
+  - Known names are completed while you type a character; **Enter** or **Tab** accepts.
+  - **Make dialogue** appears in the top bar when the cursor is in a screenplay part (or screenplay paragraphs are selected). It turns that part into a dialogue that can have choices and conditions. Character and dialogue become speaker lines, actions become narrator lines; scenes, transitions and parentheticals become note lines that the game does not show.
+  - **Make screenplay** (top of the Branches panel) turns a dialogue without choices or conditions back into screenplay paragraphs on the page. Press **Ctrl+Z** twice to undo.
+  - Word and PDF exports keep the screenplay layout.
 
 ### Branching dialogue
 
@@ -272,6 +290,8 @@ All of them can be changed in **⚙ Settings → Shortcuts**: click a shortcut, 
 | Duplicate node | Ctrl + left click |
 | Play from node | Ctrl + right click |
 | New node on empty space | Double click |
+| Screenplay: Scene, Action, Character, Parenthetical, Dialogue, Transition | Ctrl + 1 … Ctrl + 6 |
+| Back to normal text | Ctrl + 7 |
 
 A plain left click is reserved for selecting and panning; hold Shift and drag to move a node.
 

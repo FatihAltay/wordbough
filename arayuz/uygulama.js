@@ -345,7 +345,7 @@
 				if (c.nodeType !== 1) continue;
 				if (!izinli.has(c.tagName)) { if (["SCRIPT", "STYLE", "IFRAME", "OBJECT", "META", "LINK"].includes(c.tagName)) c.remove(); else { gez(c); c.replaceWith(...c.childNodes); } continue; }
 				for (const a of [...c.attributes]) {
-					const ok = a.name === "style" || (c.tagName === "FIGURE" && (a.name === "class" || a.name === "data-id" || a.name === "contenteditable")) || (c.tagName === "IMG" && a.name === "src" && /^data:image\//.test(a.value)) || (c.tagName === "FONT" && (a.name === "face" || a.name === "color")) || (c.tagName === "A" && a.name === "href" && /^https?:/.test(a.value));
+					const ok = a.name === "style" || (c.tagName === "P" && a.name === "class" && /^sn-(sahne|eylem|karakter|parantez|diyalog|gecis)$/.test(a.value.trim())) || (c.tagName === "FIGURE" && (a.name === "class" || a.name === "data-id" || a.name === "contenteditable")) || (c.tagName === "IMG" && a.name === "src" && /^data:image\//.test(a.value)) || (c.tagName === "FONT" && (a.name === "face" || a.name === "color")) || (c.tagName === "A" && a.name === "href" && /^https?:/.test(a.value));
 					if (!ok) c.removeAttribute(a.name);
 				}
 				if (c.hasAttribute("style")) c.setAttribute("style", c.getAttribute("style").replace(/(position|z-index|behavior|expression)[^;]*;?/gi, ""));
@@ -395,6 +395,113 @@
 
 	function dalBloklariniYenile(id) {
 		kagit.querySelectorAll(id ? `figure.dal-blok[data-id="${id}"]` : "figure.dal-blok").forEach(dalBlokCiz);
+	}
+
+	// --- Senaryo (arayuz/senaryo.js, ortak/senaryo.js) ------------------------------------
+
+	const senaryo = window.Senaryo.kur({ kagit, kirlendi: () => kirlendi(), durum: () => durumuGuncelle(), karakterler: () => karakterler() });
+
+	/** Paragraf türü seçici: "p", "h1"…, ya da senaryo öğesi "sn-…". */
+	function paragrafTuru(deger) {
+		if (/^sn-/.test(deger)) return senaryo.ayarla(deger.slice(3));
+		kagit.focus();
+		// Senaryo öğesinden çıkarken sınıfı da kaldır
+		for (const b of senaryo.secimBloklari()) if (window.Senaryo.turu(b)) { b.classList.remove("sn-" + window.Senaryo.turu(b)); if (!b.classList.length) b.removeAttribute("class"); }
+		komut("formatBlock", deger);
+	}
+
+	/** Senaryo parçası: seçim varsa seçili senaryo paragrafları, yoksa imlecin olduğu kesintisiz senaryo paragrafları. */
+	function senaryoParcasi() {
+		const sec = getSelection();
+		const turu = window.Senaryo.turu;
+		if (sec.rangeCount && !sec.isCollapsed) return senaryo.secimBloklari().filter((b) => turu(b) || (b.tagName === "P" && !b.textContent.trim()));
+		const bas = senaryo.secimBloklari()[0];
+		if (!turu(bas)) return [];
+		let ilk = bas, son = bas;
+		while (ilk.previousElementSibling && turu(ilk.previousElementSibling)) ilk = ilk.previousElementSibling;
+		while (son.nextElementSibling && turu(son.nextElementSibling)) son = son.nextElementSibling;
+		const liste = [];
+		for (let b = ilk; b; b = b.nextElementSibling) { liste.push(b); if (b === son) break; }
+		return liste;
+	}
+
+	function senaryoDugmeleri() {
+		const d = $("#btn-diyaloga-cevir");
+		if (d) d.hidden = !senaryoParcasi().some((b) => window.Senaryo.turu(b));
+	}
+
+	/** Paragrafın yazısı (ekranda büyük harf gösterilse de yazıldığı gibi); satır sonları boşluk olur. */
+	function duzYazi(b) {
+		const k = b.cloneNode(true);
+		k.querySelectorAll("br").forEach((x) => x.replaceWith(" "));
+		return k.textContent;
+	}
+
+	/** Seçili (ya da imlecin içinde olduğu) senaryo parçasını kâğıtta dallanan bir diyaloğa çevirir. */
+	function senaryoyuDiyalogaCevir() {
+		if (!D.belge) return;
+		const bloklar = senaryoParcasi();
+		const ogeler = bloklar.filter((b) => window.Senaryo.turu(b)).map((b) => ({ tur: window.Senaryo.turu(b), metin: duzYazi(b) }));
+		if (!ogeler.length) { bildir("Önce senaryo paragraflarını seç.", true); return; }
+		const id = yeniId();
+		const n = Object.keys(D.belge.diyaloglar).length + 1;
+		D.belge.diyaloglar[id] = { ad: t("Diyalog {n}", { n }), metin: window.SenaryoCeviri.diyalogaCevir(ogeler, karakterler()), konum: {}, disDosya: null };
+		// Yeni karakterler listeye girsin
+		const bilinen = karakterler().map((a) => a.toLocaleLowerCase("tr"));
+		for (const o of ogeler) {
+			const ad = o.tur === "karakter" && o.metin.replace(/:+$/, "").trim();
+			if (ad && !bilinen.includes(ad.toLocaleLowerCase("tr"))) { D.belge.karakterler = [...(D.belge.karakterler || []), ad]; bilinen.push(ad.toLocaleLowerCase("tr")); }
+		}
+		// Ctrl+Z ile geri alınabilsin diye kâğıt değişikliği execCommand ile
+		const r = document.createRange();
+		r.setStartBefore(bloklar[0]);
+		r.setEndAfter(bloklar[bloklar.length - 1]);
+		const sec = getSelection();
+		sec.removeAllRanges(); sec.addRange(r);
+		document.execCommand("insertHTML", false, `<figure class="dal-blok" data-id="${id}" contenteditable="false"></figure><p><br></p>`);
+		const fig = kagit.querySelector(`figure.dal-blok[data-id="${id}"]`);
+		if (fig) dalBlokCiz(fig);
+		bolumleriDoldur();
+		panelAc(true);
+		bolumAc(id);
+		anahatCiz();
+		kirlendi();
+		bildir("Senaryo diyaloğa çevrildi. Seçenekleri sağdaki panelden ekleyebilirsin.");
+	}
+
+	/** Açık diyaloğu (seçeneksiz, düz akıyorsa) kâğıtta senaryo paragraflarına çevirir. */
+	function diyaloguSenaryoyaCevir() {
+		if (!D.belge || !D.bolum) return;
+		const b = D.belge.diyaloglar[D.bolum];
+		const fig = kagit.querySelector(`figure.dal-blok[data-id="${D.bolum}"]`);
+		if (!b || !fig) return;
+		const r = window.SenaryoCeviri.senaryoyaCevir(b.metin, ayar());
+		if (r.hata) {
+			const neden = {
+				secenek: "Bu diyalogda seçenek var. Yalnız düz akan (seçeneksiz, koşulsuz) diyaloglar senaryoya çevrilir.",
+				kosul: "Bu diyalogda koşul var. Yalnız düz akan (seçeneksiz, koşulsuz) diyaloglar senaryoya çevrilir.",
+				komut: "Bu diyalogda olay ya da komut satırı var; senaryoda karşılığı olmadığı için çevrilmedi.",
+				kopuk: "Bu diyalogda başka yerden ulaşılan kısımlar var; senaryoya çevrilmedi.",
+			}[r.hata];
+			bildir(neden, true);
+			return;
+		}
+		const kac = (m) => String(m).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+		const html = r.ogeler.map((o) => `<p class="sn-${o.tur}">${kac(o.metin) || "<br>"}</p>`).join("") || "<p><br></p>";
+		// Ctrl+Z ile geri alınabilsin diye execCommand: imleci bloğun hemen arkasına koyup geri silmek bloğu kaldırır
+		if (!fig.nextElementSibling || fig.nextElementSibling.matches("figure")) fig.after(el("p", null, el("br")));
+		kagit.focus();
+		const sec = getSelection();
+		const rg = document.createRange();
+		rg.setStart(fig.nextElementSibling, 0);
+		rg.collapse(true);
+		sec.removeAllRanges(); sec.addRange(rg);
+		document.execCommand("delete");
+		if (kagit.contains(fig)) { bildir("Diyalog senaryoya çevrilemedi.", true); return; }
+		document.execCommand("insertHTML", false, html);
+		anahatCiz();
+		kirlendi();
+		bildir("Diyalog senaryoya çevrildi. Ctrl+Z ile geri alabilirsin.");
 	}
 
 	function diyalogEkle() {
@@ -535,6 +642,9 @@
 			case "sekme-kapat": return sekme.kapatSimdiki();
 			case "sekme-sonraki": return sekme.sonraki();
 			case "sekme-onceki": return sekme.onceki();
+			case "sn-sahne": case "sn-eylem": case "sn-karakter": case "sn-parantez": case "sn-diyalog": case "sn-gecis": case "sn-normal":
+				if (document.activeElement !== kagit) return; // yalnız kâğıtta yazarken
+				return paragrafTuru(id === "sn-normal" ? "p" : id);
 			default:
 				// Dallar paneli eylemleri yalnız panel açıkken; silme ve deneme yalnız son tıklama paneldeyken
 				if ($("#sag").hidden) return;
@@ -901,7 +1011,9 @@
 		let blok = e;
 		while (blok && blok.parentElement !== kagit && blok !== kagit) blok = blok.parentElement;
 		const tur = blok && blok !== kagit ? blok.tagName.toLowerCase() : "p";
-		$("#paragraf").value = ["h1", "h2", "h3", "blockquote"].includes(tur) ? tur : "p";
+		const sn = window.Senaryo.turu(blok);
+		$("#paragraf").value = sn ? "sn-" + sn : ["h1", "h2", "h3", "blockquote"].includes(tur) ? tur : "p";
+		senaryoDugmeleri();
 		for (const b of document.querySelectorAll("#bicim [data-komut]")) {
 			let aktif = false;
 			try { aktif = document.queryCommandState(b.dataset.komut); } catch (_) { /* yok */ }
@@ -935,6 +1047,9 @@
 		for (const e of kagit.children) {
 			if (/^H[1-3]$/.test(e.tagName) && e.textContent.trim()) {
 				kap.append(el("a", { class: e.tagName.toLowerCase(), onclick: () => e.scrollIntoView({ behavior: "smooth", block: "start" }) }, e.textContent.trim()));
+				say++;
+			} else if (window.Senaryo.turu(e) === "sahne" && e.textContent.trim()) {
+				kap.append(el("a", { class: "anahat-sahne", onclick: () => e.scrollIntoView({ behavior: "smooth", block: "start" }) }, e.textContent.trim().toLocaleUpperCase("tr")));
 				say++;
 			} else if (e.matches("figure.dal-blok") && D.belge.diyaloglar[e.dataset.id]) {
 				kap.append(el("a", { class: "dal", onclick: () => { e.scrollIntoView({ behavior: "smooth", block: "center" }); panelAc(true); bolumAc(e.dataset.id); } }, "Diyalog: " + D.belge.diyaloglar[e.dataset.id].ad));
@@ -1001,6 +1116,12 @@
 			} else if (etiket === "HR") sonuc.push({ tur: "ayrac" });
 			else if (/^H[1-3]$/.test(etiket)) sonuc.push({ tur: etiket.toLowerCase(), hiza: hiza(e), parcalar: parcalar(e) });
 			else if (etiket === "BLOCKQUOTE") sonuc.push({ tur: "alinti", hiza: hiza(e), parcalar: parcalar(e) });
+			else if (window.Senaryo.turu(e)) {
+				const sn = window.Senaryo.turu(e);
+				const p = parcalar(e).map((x) => Object.assign({}, x, { font: undefined, boyut: undefined }));
+				if (window.SenaryoCeviri.BUYUK.has(sn)) p.forEach((x) => { x.metin = x.metin.toLocaleUpperCase("tr"); });
+				sonuc.push({ tur: "senaryo", sn, parcalar: p });
+			}
 			else if (etiket === "DIV" && [...e.children].some((x) => /^(P|H[1-3]|UL|OL|BLOCKQUOTE|FIGURE|DIV|HR)$/.test(x.tagName))) for (const c of e.childNodes) isle(c, seviye);
 			else sonuc.push({ tur: "p", hiza: hiza(e), parcalar: parcalar(e) });
 		};
@@ -1258,7 +1379,10 @@
 			b.addEventListener("mousedown", (e) => e.preventDefault()); // seçim kaybolmasın
 			b.addEventListener("click", () => komut(b.dataset.komut));
 		});
-		$("#paragraf").addEventListener("change", (e) => komut("formatBlock", e.target.value));
+		$("#paragraf").addEventListener("change", (e) => paragrafTuru(e.target.value));
+		$("#btn-diyaloga-cevir").addEventListener("mousedown", (e) => e.preventDefault());
+		$("#btn-diyaloga-cevir").addEventListener("click", senaryoyuDiyalogaCevir);
+		$("#btn-senaryoya-cevir").addEventListener("click", diyaloguSenaryoyaCevir);
 		const bs = $("#boyut");
 		for (const b of BOYUTLAR) bs.append(el("option", { value: b }, String(b)));
 		bs.value = String(VARSAYILAN_BOYUT);

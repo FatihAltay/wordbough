@@ -48,12 +48,20 @@
 <nav id="sekmeler" role="tablist" aria-label="Açık belgeler"></nav>
 
 <div id="bicim">
-	<select id="paragraf" title="Paragraf türü">
+	<select id="paragraf" title="Paragraf türü. Senaryo: Ctrl+1…6, Enter sonraki öğe, Tab türü değiştirir">
 		<option value="p">Normal</option>
 		<option value="h1">Başlık 1</option>
 		<option value="h2">Başlık 2</option>
 		<option value="h3">Başlık 3</option>
 		<option value="blockquote">Alıntı</option>
+		<optgroup label="Senaryo">
+			<option value="sn-sahne">Sahne</option>
+			<option value="sn-eylem">Eylem</option>
+			<option value="sn-karakter">Karakter</option>
+			<option value="sn-parantez">Parantez</option>
+			<option value="sn-diyalog">Diyalog</option>
+			<option value="sn-gecis">Geçiş</option>
+		</optgroup>
 	</select>
 	<input id="yazi-tipi" list="yazi-tipleri" title="Yazı tipi (bilgisayardaki bütün yazı tipleri)" spellcheck="false">
 	<datalist id="yazi-tipleri"></datalist>
@@ -74,6 +82,7 @@
 	<button data-komut="insertOrderedList" class="ikon" title="Numaralı liste"><svg viewBox="0 0 20 20" width="16" height="16"><text x="1.5" y="8.5" font-size="7" fill="currentColor" font-family="sans-serif">1</text><text x="1.5" y="16.5" font-size="7" fill="currentColor" font-family="sans-serif">2</text><path d="M8 6h9M8 14h9" stroke="currentColor" stroke-width="1.7"/></svg></button>
 	<button id="btn-ayrac" class="ikon" title="Sahne ayracı (* * *)">✱</button>
 	<div class="bosluk"></div>
+	<button id="btn-diyaloga-cevir" class="diyalog-ekle" hidden title="Bu senaryo parçasını seçenek eklenebilen bir diyaloğa çevir">Diyaloğa çevir</button>
 	<button id="btn-diyalog" class="diyalog-ekle" title="İmlecin olduğu yere dallanan bir diyalog ekle">+ Diyalog</button>
 </div>
 
@@ -100,6 +109,7 @@
 			<select id="bolum-sec" title="Hangi diyalog"></select>
 			<button id="btn-bolum-ad" class="ikon" title="Bu diyaloğun adını değiştir">✎</button>
 			<button id="btn-kagitta-goster" class="ikon" title="Kâğıtta bu diyaloğa git">⇱</button>
+			<button id="btn-senaryoya-cevir" title="Seçeneksiz bu diyaloğu kâğıtta senaryo paragraflarına çevir">Senaryoya çevir</button>
 			<button id="btn-diyalog-ayar" title="Karakterler, ifadeler, portreler, komutlar">Ayarlar</button>
 			<div class="bosluk"></div>
 			<div class="bagla">
@@ -213,6 +223,7 @@
 <script src="../ortak/dal-agaci.js"></script>
 <script src="../ortak/etiketler.js"></script>
 <script src="../ortak/aktarim.js"></script>
+<script src="../ortak/senaryo.js"></script>
 <script src="kisayollar.js"></script>
 <script src="panel.js"></script>
 <script src="bul.js"></script>
@@ -222,6 +233,7 @@
 <script src="sekmeler.js"></script>
 <script src="acilis.js"></script>
 <script src="karsilastir.js"></script>
+<script src="senaryo.js"></script>
 <script src="uygulama.js"></script>
 </body>
 </html>

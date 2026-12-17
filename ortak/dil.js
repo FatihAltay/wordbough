@@ -80,7 +80,7 @@
 		if (etkin === "tr" || typeof document === "undefined") return;
 		const atlanir = (e) => e && e.closest && atla && e.closest(atla);
 		const oznitelik = (e) => {
-			for (const a of ["title", "placeholder", "aria-label"]) {
+			for (const a of ["title", "placeholder", "aria-label", "label"]) {
 				const v = e.getAttribute && e.getAttribute(a);
 				if (v) { const y = metniCevir(v); if (y !== v) e.setAttribute(a, y); }
 			}
@@ -103,7 +103,7 @@
 				else if (k.type === "characterData") dugum(k.target);
 				else if (k.type === "attributes" && !atlanir(k.target)) oznitelik(k.target);
 			}
-		}).observe(kok, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["title", "placeholder", "aria-label"] });
+		}).observe(kok, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["title", "placeholder", "aria-label", "label"] });
 	}
 
 	const diller = () => Object.entries(SOZLUKLER).map(([kod, d]) => ({ kod, ad: d.ad }));

@@ -8,7 +8,7 @@ require("../ortak/diller/en.js");
 
 const KOK = path.join(__dirname, "..");
 const oku = (p) => fs.readFileSync(path.join(KOK, p), "utf8");
-const KOD = ["ana/ana.js", "ana/depo.js", "ana/disa-aktar.js", "ana/guncelleme.js", "arayuz/uygulama.js", "arayuz/panel.js", "arayuz/kisayollar.js", "ortak/dal-agaci.js", "ortak/cekirdek.js", "ortak/aktarim.js", "arayuz/bul.js", "arayuz/karsilastir.js", "arayuz/karakter_secici.js", "arayuz/tarif.js", "ortak/tarif_ara.js", "arayuz/sekmeler.js", "arayuz/acilis.js"];
+const KOD = ["ana/ana.js", "ana/depo.js", "ana/disa-aktar.js", "ana/guncelleme.js", "arayuz/uygulama.js", "arayuz/panel.js", "arayuz/kisayollar.js", "ortak/dal-agaci.js", "ortak/cekirdek.js", "ortak/aktarim.js", "arayuz/bul.js", "arayuz/karsilastir.js", "arayuz/karakter_secici.js", "arayuz/tarif.js", "ortak/tarif_ara.js", "arayuz/sekmeler.js", "arayuz/acilis.js", "arayuz/senaryo.js", "ortak/senaryo.js"];
 
 function koddakiAnahtarlar() {
 	const set = new Set();
