@@ -78,15 +78,28 @@
 			this.dugumKap = el("div", { class: "dugumler" });
 			this.ic.append(this.svg, this.dugumKap);
 			this.araclar = el("div", { class: "tuval-araclari" },
-				el("button", { class: "ana", title: "Yeni bir düğüm (konuşma parçası)", onclick: () => this.yeniDugum() }, "+ Düğüm"),
+				el("button", { class: "ana", title: "Yeni bir düğüm (konuşma parçası)", onclick: () => this.eylemCalistir("dugum-yeni") }, "+ Düğüm"),
 				el("button", { title: "Düğümleri yukarıdan aşağı yeniden diz", onclick: () => { this.konum = {}; this.ciz(); this.sigdir(); this.degisti(false); } }, "Diz"),
 				el("button", { title: "Hepsini görecek kadar uzaklaş", onclick: () => this.sigdir() }, "Sığdır"),
 				el("button", { title: "Geri al", onclick: () => this.geriAl() }, "↶"));
-			this.ipucu = el("div", { class: "tuval-ipucu" }, "Sürükle: kaydır. Shift + sürükle: düğümü taşı. Noktayı sürükle: düğüme bırak = bağla, boşluğa bırak = yeni düğüm");
+			this.ipucu = el("div", { class: "tuval-ipucu" });
+			this.ipucuCiz();
 			this.tuval.append(this.ic, this.araclar, this.ipucu);
 			this.duzen = el("div", { class: "dugum-duzen" });
 			this.kap.append(this.tuval, this.duzen);
 			this.tuvalOlaylari();
+		}
+
+		/** Tuvalin altındaki küçük tuş listesi. Tuşlar Ayarlar > Kısayollar'daki atamalardan gelir. */
+		ipucuCiz() {
+			const K = window.Kisayollar;
+			const tus = (id) => K.goster(K.al(id), K.eylem(id).tur);
+			const liste = this.belge ? [
+				["bosluk-yeni", "boşlukta yeni düğüm"], ["dugum-yeni", "yeni düğüm"], ["bagli-dugum", "düğümden bağlı yeni düğüm"],
+				[null, "bağla", "Noktayı sürükle"], [null, "düğümü taşı", "Shift + sürükle"], [null, "kaydır", "Sürükle"],
+				["dugum-cogalt", "çoğalt"], ["dugum-sil", "sil"], ["dene", "dene"],
+			] : [["bosluk-yeni", "yeni diyalog başlat"], ["diyalog-ekle", "yeni diyalog başlat"]];
+			this.ipucu.replaceChildren(...liste.filter(([id]) => !id || K.al(id)).map(([id, ad, sabit]) => el("span", null, el("kbd", null, id ? tus(id) : t(sabit)), " " + t(ad))));
 		}
 
 		/** bolum: { id, ad, metin, konum, kaynak } (kaynak: belgedeki diyalog nesnesi; geri al geçmişinin anahtarı) */
@@ -98,6 +111,7 @@
 			this.geri = (bolum.kaynak && this.gecmisler.get(bolum.kaynak)) || [];
 			this.secili = null;
 			this.oynat = null;
+			this.ipucuCiz();
 			this.ciz();
 			const bas = this.graf.dugumler.find((n) => n.gelen === 0 && n.ad) || this.graf.dugumler[0];
 			if (bas) this.sec(bas.ad || "");
@@ -107,6 +121,8 @@
 		bos() {
 			this.bolum = null;
 			this.belge = null;
+			this.graf = null;
+			this.ipucuCiz();
 			this.dugumKap.innerHTML = "";
 			this.svg.innerHTML = "";
 			this.duzen.innerHTML = "";
@@ -322,7 +338,7 @@
 			const minX = Math.min(...ks.map((k) => k.x)), maxX = Math.max(...ks.map((k) => k.x)) + GENISLIK, minY = Math.min(...ks.map((k) => k.y));
 			let maxY = minY + 100;
 			this.dugumKap.querySelectorAll(".dugum").forEach((e) => (maxY = Math.max(maxY, parseFloat(e.style.top) + e.offsetHeight)));
-			const z = Math.min(1, Math.max(0.3, Math.min((tv.clientWidth - 40) / (maxX - minX), (tv.clientHeight - 90) / (maxY - minY + 20))));
+			const z = Math.min(1, Math.max(0.3, Math.min((tv.clientWidth - 40) / (maxX - minX), (tv.clientHeight - 68 - this.ipucu.offsetHeight) / (maxY - minY + 20))));
 			this.kamera = { z, x: (tv.clientWidth - (maxX - minX) * z) / 2 - minX * z, y: 56 - minY * z };
 			this.kamerayiUygula();
 		}
@@ -405,7 +421,7 @@
 
 		/** Kısayollarla tetiklenen eylemler (klavyeden gelenlerde b boş olabilir). */
 		eylemCalistir(id, b = {}) {
-			if (!this.belge) return;
+			if (!this.belge) return id === "bosluk-yeni" || id === "dugum-yeni" ? this.o.diyalogEkle() : undefined;
 			switch (id) {
 				case "bagli-dugum": return this.bagliDugum(b.dugum, b.hedefDugum, b.nokta);
 				case "dugum-cogalt": return b.dugum !== null && b.dugum !== undefined && this.cogalt(b.dugum);

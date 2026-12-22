@@ -269,6 +269,125 @@
 		const ilk = Object.keys(D.belge.diyaloglar)[0];
 		if (ilk) bolumAc(ilk, false); else panel.bos();
 		sekme.acildi(ad, onceki);
+		ortakIzle();
+		ortakDenetle();
+	}
+
+	// --- Ortak dosyalar (Kaydet… ile bırakılan ya da dışarıdan açılan dosyalar) ------------------
+
+	const ortakIzle = () => masa.disIzle((D.belge && D.belge.disKopyalar) || []).catch(() => {});
+	const ayniYol = (a, b) => a.replace(/\//g, "\\").toLowerCase() === b.replace(/\//g, "\\").toLowerCase();
+
+	let ortakSira = Promise.resolve();
+	/** Açık belgenin ortak dosyaları başka yerde değiştiyse yeni hâlini alır. Denetimler sırayla yapılır. */
+	function ortakDenetle() {
+		return (ortakSira = ortakSira.then(ortakKarsilastir).catch((e) => bildir(e.message, true)));
+	}
+
+	async function ortakKarsilastir() {
+		if (kaydediliyor) await kaydediliyor;
+		const ad = D.ad;
+		if (!ad || !D.belge) return;
+		// Yazılmakta olan değişiklik varsa karşılaştırmayı kayıt yapar
+		const mesgul = () => D.ad !== ad || D.kirli || !!kaydediliyor;
+		let alindi = false;
+		for (const d of [...(D.belge.disKopyalar || [])]) {
+			if (mesgul()) return;
+			const r = await masa.disDurum(ad, d, D.belge);
+			if (mesgul()) return;
+			if (r.durum === "geride") await masa.disYaz(ad, d, D.belge);
+			else if (r.durum === "cakisma") await ortakCakisma(d, r.veri);
+			else if (r.durum === "yeni") {
+				// Panelde yarım kalan yazı varsa önce belgeye geçsin
+				const odak = document.activeElement;
+				if (odak && $("#panel").contains(odak)) { odak.blur(); if (mesgul()) return; }
+				ortaktanAl(r.veri);
+				await masa.yaz(ad, D.belge);
+				await masa.disBilindi(ad, d, r.veri);
+				alindi = true;
+			}
+		}
+		if (!alindi) return;
+		// Belgenin başka ortak dosyaları da varsa yeni hâl onlara da gitsin
+		for (const d of [...(D.belge ? D.belge.disKopyalar : [])]) if (!mesgul()) await masa.disYaz(ad, d, D.belge);
+		await listeyiYenile();
+		bildir(t("Belge ortak dosyada değişti; yeni hâli alındı."));
+	}
+
+	/** Açık belgenin içeriğini ortak dosyadakiyle değiştirir. Bu bilgisayardaki dosya bağlantıları kalır. */
+	function ortaktanAl(veri) {
+		const eski = D.belge, diyaloglar = {}, degisen = [];
+		for (const [id, x] of Object.entries(veri.diyaloglar || {})) {
+			const e = eski.diyaloglar[id];
+			diyaloglar[id] = Object.assign({}, x, { disDosya: e ? e.disDosya || null : x.disDosya });
+			if (e && e.disDosya && e.metin !== x.metin) degisen.push(id);
+		}
+		const imlec = imlecYeri(), kap = kagit.parentElement, kayma = kap.scrollTop;
+		D.belge = Object.assign(bosBelge(D.ad), veri, { baslik: D.ad, disKopyalar: eski.disKopyalar || [], diyaloglar });
+		D.kirli = false;
+		clearTimeout(kayitZamani);
+		kagit.innerHTML = temizHtml(D.belge.icerik);
+		kagit.querySelectorAll("figure.dal-blok").forEach(dalBlokCiz);
+		imleciKoy(imlec);
+		kap.scrollTop = kayma;
+		anahatCiz();
+		bolumleriDoldur();
+		baglantiIzle();
+		const dugum = panel.secili, bolum = diyaloglar[D.bolum] ? D.bolum : Object.keys(diyaloglar)[0];
+		if (bolum) {
+			const ayni = bolum === D.bolum;
+			bolumAc(bolum, false);
+			if (ayni && dugum && panel.graf.adlar.has(dugum)) panel.sec(dugum);
+		} else { D.bolum = null; panel.bos(); }
+		degisen.forEach(baglantiyaYaz);
+		durumYaz("Güncellendi");
+	}
+
+	/** İmlecin kâğıttaki yeri: kaçıncı paragraf, kaçıncı harf. */
+	function imlecYeri() {
+		const s = getSelection();
+		if (document.activeElement !== kagit || !s.rangeCount || !kagit.contains(s.focusNode)) return null;
+		let blok = s.focusNode;
+		while (blok !== kagit && blok.parentNode !== kagit) blok = blok.parentNode;
+		if (blok === kagit) return null;
+		const r = document.createRange();
+		r.setStart(blok, 0); r.setEnd(s.focusNode, s.focusOffset);
+		return { sira: [...kagit.childNodes].indexOf(blok), harf: r.toString().length };
+	}
+
+	function imleciKoy(yer) {
+		const blok = yer && kagit.childNodes[Math.min(yer.sira, kagit.childNodes.length - 1)];
+		if (!blok) return;
+		const r = document.createRange();
+		r.selectNodeContents(blok); r.collapse(true);
+		let kalan = yer.harf;
+		const gez = document.createTreeWalker(blok, NodeFilter.SHOW_TEXT);
+		for (let n = gez.nextNode(); n; n = gez.nextNode()) {
+			r.setStart(n, Math.min(kalan, n.length)); r.collapse(true);
+			if (kalan <= n.length) break;
+			kalan -= n.length;
+		}
+		const s = getSelection();
+		s.removeAllRanges(); s.addRange(r);
+	}
+
+	/** Belge hem burada hem ortak dosyada değişmiş: hangisi kalsın? Öteki ayrı bir belge olarak saklanır. */
+	async function ortakCakisma(dosya, disaridaki) {
+		const ad = D.ad;
+		const al = confirm(t("“{ad}” hem burada hem ortak dosyada değişmiş.\n\nTamam: ortak dosyadaki hâlini al.\nİptal: buradaki hâlini ortak dosyaya yaz.\n\nÖteki hâl ayrı bir belge olarak saklanır.", { ad }));
+		const yedekAd = await masa.yeniAd(ad + (al ? t(" (buradaki hâl)") : t(" (ortak dosyadaki hâl)")));
+		if (al) {
+			const benim = bagsizKopya(Object.assign({}, D.belge, { icerik: icerikAl() }), yedekAd);
+			ortaktanAl(disaridaki);
+			await masa.yaz(yedekAd, benim);
+			await masa.yaz(ad, D.belge);
+			await masa.disBilindi(ad, dosya, disaridaki);
+		} else {
+			await masa.yaz(yedekAd, bagsizKopya(disaridaki, yedekAd));
+			await masa.disYaz(ad, dosya, D.belge, true);
+		}
+		await listeyiYenile();
+		bildir(t("Öteki hâl “{ad}” adıyla saklandı.", { ad: yedekAd }));
 	}
 
 	function durumYaz(m, hata) {
@@ -305,7 +424,12 @@
 		kaydediliyor = masa.yaz(D.ad, D.belge).then(async (s) => {
 			// Kullanıcının seçtiği yerlerdeki kopyalar (Kaydet… ile bırakılanlar)
 			for (const d of D.belge.disKopyalar || []) {
-				try { await masa.disYaz(d, D.belge); s.yazilan++; } catch (e) { s.hatalar.push({ klasor: d, mesaj: e.message }); }
+				try {
+					const r = await masa.disYaz(D.ad, d, D.belge);
+					// Dosyayı bu arada başka biri değiştirdi: üzerine yazma, sor
+					if (r.veri) await ortakCakisma(d, r.veri);
+					s.yazilan++;
+				} catch (e) { s.hatalar.push({ klasor: d, mesaj: e.message }); }
 			}
 			D.yedekSayisi = s.yazilan;
 			const saat = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
@@ -546,6 +670,7 @@
 			kirlendi();
 		},
 		bildir,
+		diyalogEkle: () => diyalogEkle(),
 		tumMetin: () => (D.belge ? Object.values(D.belge.diyaloglar).map((b) => b.metin).join("\n") : ""),
 		/** Portre: <klasör>/<karakter>_<ifade>.png, yoksa _normal.png. */
 		portre: async (karakter, ifade) => {
@@ -662,6 +787,7 @@
 		const K = window.Kisayollar;
 		const tablo = $("#kisayol-tablosu");
 		tablo.innerHTML = "";
+		panel.ipucuCiz();
 		for (const e of K.EYLEMLER) {
 			const dugme = el("button", { class: "atama", "data-id": e.id, title: e.tur === "tus" ? t("Tıkla, sonra yeni tuşa bas") : t("Tıkla, sonra bu düğmenin üstünde fareyle yap") }, K.goster(K.al(e.id), e.tur));
 			dugme.addEventListener("click", (ev) => { if (e.tur === "tus") kisayolKaydet(e, dugme); else ev.preventDefault(); });
@@ -1170,6 +1296,7 @@
 			if (!d) return;
 			D.belge.disKopyalar = [...new Set([...(D.belge.disKopyalar || []), d])];
 			await kaydet(true);
+			ortakIzle();
 			bildir("Kaydedildi. Bundan sonra o dosya da güncellenecek.");
 			masa.dosyayiGoster(d);
 		} catch (e) { bildir("Kaydedilemedi: " + e.message, true); }
@@ -1181,10 +1308,19 @@
 			const r = await masa.hikayeAc(dosya || null);
 			if (!r) return;
 			await kaydet();
+			await listeyiYenile();
+			// Bu dosya daha önce açıldıysa (ya da zaten bu uygulamanın belgesiyse) yeni bir kopya açma
+			const acik = liste.find((x) => x.disKopyalar.some((d) => ayniYol(d, r.dosya))) || (r.kitaplikta && liste.find((x) => x.ad === r.ad));
+			if (acik) {
+				await ac(acik.ad);
+				await ortakDenetle();
+				return;
+			}
 			const var_ = liste.find((x) => x.ad === r.ad);
 			const ad = var_ ? await masa.yeniAd(r.ad) : r.ad;
-			const veri = Object.assign({}, r.veri, { baslik: ad, disKopyalar: [...new Set([...(r.veri.disKopyalar || []), r.dosya])] });
+			const veri = Object.assign({}, r.veri, { baslik: ad, disKopyalar: [r.dosya] });
 			await masa.yaz(ad, veri);
+			await masa.disBilindi(ad, r.dosya, r.veri);
 			await listeyiYenile();
 			await ac(ad);
 			bildir(`“${ad}” açıldı. Değişiklikler ${r.dosya.split(/[\\/]/).pop()} dosyasına da kaydedilecek.`);
@@ -1341,6 +1477,7 @@
 		$("#btn-ac").addEventListener("click", () => dosyaAc());
 		$("#logo").addEventListener("click", () => acilis.ac());
 		masa.dosyaAcIstendi((d) => dosyaAc(d));
+		masa.disDegisince(() => ortakDenetle());
 		$("#btn-ayarlar").addEventListener("click", ayarlariGoster);
 		guncellemeKur();
 		aktarimKur();

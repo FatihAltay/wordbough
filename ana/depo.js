@@ -124,7 +124,7 @@ class Depo {
 				const b = belgeOku(path.join(k, dosya));
 				if (!b) continue;
 				const onceki = enIyi.get(ad);
-				if (!onceki || b.degisme > onceki.degisme) enIyi.set(ad, { ad, baslik: b.veri.baslik || ad, degisme: b.degisme, klasor: k, anaKopya: k === this.ana });
+				if (!onceki || b.degisme > onceki.degisme) enIyi.set(ad, { ad, baslik: b.veri.baslik || ad, disKopyalar: b.veri.disKopyalar || [], degisme: b.degisme, klasor: k, anaKopya: k === this.ana });
 			}
 		}
 		return [...enIyi.values()].sort((a, b) => b.degisme - a.degisme);

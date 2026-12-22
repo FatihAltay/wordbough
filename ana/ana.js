@@ -5,7 +5,8 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
-const { Depo, dosyaAdiTemizle, belgeMetni, belgeOku, guvenliYaz } = require("./depo.js");
+const { Depo, dosyaAdiTemizle, belgeOku, guvenliYaz } = require("./depo.js");
+const { OrtakDosyalar, disaridanGelen } = require("./ortak-dosya.js");
 const { docxYap, seslendirmeDocx } = require("./disa-aktar.js");
 const KIMLIK = require("../ortak/kimlik.js");
 const Dil = require("../ortak/dil.js");
@@ -46,10 +47,12 @@ function ayarYaz(a) {
 
 let ayar = null;
 let depo = null;
+let ortak = null;
 let pencere = null;
 
 function depoKur() {
 	const ana = path.join(app.getPath("userData"), "Belgeler");
+	ortak = new OrtakDosyalar(path.join(app.getPath("userData"), "ortak-dosyalar.json"));
 	depo = new Depo(ana, ayar && ayar.kurulumTamam && ayar.yedekler ? ayar.yedekler : varsayilanYedekler());
 }
 
@@ -204,8 +207,8 @@ ele("depo-durumu", () => depo.durum());
 ele("listele", () => depo.listele());
 ele("oku", (ad) => depo.oku(ad));
 ele("yaz", (ad, veri) => depo.yaz(ad, veri));
-ele("sil", (ad) => depo.sil(ad));
-ele("yeniden-adlandir", (eski, yeni) => depo.yenidenAdlandir(eski, yeni));
+ele("sil", (ad) => { depo.sil(ad); ortak.silindi(ad); });
+ele("yeniden-adlandir", (eski, yeni) => { const ad = depo.yenidenAdlandir(eski, yeni); ortak.adDegisti(eski, ad); return ad; });
 ele("eski-surumler", (ad) => depo.eskiSurumler(ad));
 ele("eski-surumu-oku", (dosya) => JSON.parse(fs.readFileSync(dosya, "utf8")));
 ele("yeni-ad", (taban) => {
@@ -296,10 +299,24 @@ ele("farkli-kaydet", async (ad, veri) => {
 		filters: [{ name: t(KIMLIK.belgeTuru), extensions: [KIMLIK.belgeUzantisi.slice(1)] }],
 	}, dosyaAdiTemizle(ad) + KIMLIK.belgeUzantisi);
 	if (r.canceled) return null;
-	guvenliYaz(r.filePath, belgeMetni(veri));
+	ortak.yaz(ad, r.filePath, veri, true);
 	return r.filePath;
 });
-ele("dis-yaz", (dosya, veri) => { guvenliYaz(dosya, belgeMetni(veri)); return true; });
+ele("dis-yaz", (ad, dosya, veri, zorla) => ortak.yaz(ad, dosya, veri, zorla));
+ele("dis-durum", (ad, dosya, veri) => ortak.durum(ad, dosya, veri));
+ele("dis-bilindi", (ad, dosya, veri) => ortak.bilindi(ad, dosya, veri));
+// Açık belgenin ortak dosyaları izlenir; değişince arayüz karşılaştırır
+const izlenenOrtak = new Map();
+ele("dis-izle", (dosyalar) => {
+	for (const [d, fn] of izlenenOrtak) if (!dosyalar.includes(d)) { fs.unwatchFile(d, fn); izlenenOrtak.delete(d); }
+	for (const d of dosyalar) {
+		if (izlenenOrtak.has(d)) continue;
+		const fn = () => { if (pencere) pencere.webContents.send("dis-degisti", d); };
+		izlenenOrtak.set(d, fn);
+		fs.watchFile(d, { interval: 1500 }, fn);
+	}
+	return true;
+});
 ele("hikaye-ac", async (dosya) => {
 	if (!dosya) {
 		const r = await acPenceresi({ title: t("Aç"), filters: [{ name: t(KIMLIK.belgeTuru), extensions: [KIMLIK.belgeUzantisi.slice(1)] }], properties: ["openFile"] }, "disaridan" + KIMLIK.belgeUzantisi);
@@ -308,7 +325,9 @@ ele("hikaye-ac", async (dosya) => {
 	}
 	const b = belgeOku(dosya);
 	if (!b) throw new Error(t("Bu dosya bir {tur} değil ya da bozuk.", { tur: t(KIMLIK.belgeTuru) }));
-	return { dosya, veri: b.veri, ad: path.basename(dosya).slice(0, -KIMLIK.belgeUzantisi.length) };
+	// Uygulamanın kendi klasöründeki ya da yedekteki bir dosya zaten kitaplıktaki belgedir
+	const kitaplikta = depo.tumKlasorler().some((k) => path.resolve(k).toLowerCase() === path.dirname(path.resolve(dosya)).toLowerCase());
+	return { dosya, kitaplikta, veri: disaridanGelen(b.veri), ad: path.basename(dosya).slice(0, -KIMLIK.belgeUzantisi.length) };
 });
 ele("baslangic-dosyasi", () => { const d = acilacakDosya; acilacakDosya = null; return d; });
 

@@ -83,6 +83,12 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 12. **Düz cümleyle yazılmış koşul** (örneğin `if kuzgunla konuşmaya giderse`) oyunda diyalog dosyasının açılmamasına yol açar; uyarılarda hata olarak çıkar ve **Olaya çevir** ile cümle bir olayın adı olur. Türkçe harfli değişken adları (oyun bunları okuyamaz) **Adları düzelt** ile çevrilir.
 13. **Dene**'de üstten hangi girişten başlanacağı seçilir; konuşma bitince **Sonra: ▶ …** düğmeleri olaylar hatırlanarak başka bir girişten devam eder. **Değişkenler** kutusunda olaylar düz adlarıyla görünür.
 
+## Birlikte yazmak
+
+- İki bilgisayarda da eşitlenen bir klasör (Google Drive, OneDrive…) kullanılır. Biri **Kaydet…** ile belgeyi o klasöre bırakır, öteki **Aç** ile o dosyayı açar.
+- Dosya başka bilgisayarda değişince açık belge kendiliğinden güncellenir. Aynı dosyayı yeniden açmak yeni bir kopya oluşturmaz.
+- Belge iki yerde birden değişmişse hangisinin kalacağı sorulur; öteki hâl ayrı bir belge olarak saklanır. Aynı anda yazmak yerine sırayla yazmak en iyisidir.
+
 ## Kısayollar
 
 Hepsi **⚙ Ayarlar → Kısayollar**'dan değiştirilebilir: atamaya tıkla, yeni tuşa bas ya da fareyle aynı düğmenin üstünde yap. Aynı atama başka bir eylemdeyse oradan kaldırılır.
@@ -156,6 +162,7 @@ Doğrudan da yazabilirsin: **fatihealtay@gmail.com**
 ```
 ana/ana.js              Electron ana süreci: pencere, dosyalar, Word/PDF, dosya bağlantıları
 ana/depo.js             belgeler ve yedekler (Electron'dan bağımsız)
+ana/ortak-dosya.js      ortak dosyalardaki değişiklikleri tanır (Electron'dan bağımsız)
 ana/disa-aktar.js       Word (.docx) üretimi
 ana/onyukle.js          arayüzün kullanabildiği tek kapı (window.masa)
 ana/paketle.js          Windows kurulum programı (ad ve kimlik ortak/kimlik.js'ten)
@@ -269,6 +276,12 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 11. **Condition:** in an **If** row, pick an event and *happened / did not happen*; **+** adds another event with *and / or*. **As text** lets you type it by hand. This is how "the conversation ends, the player does something in the world, the next conversation starts elsewhere" is built: put "If … happened → go there" at the start of the entry node.
 12. **A condition written as a plain sentence** (e.g. `if goes to talk to the raven`) stops the game from opening the dialogue file; it is listed as an error and **Make an event** turns the sentence into an event name. Variable names with non-English letters (which the game cannot read) are fixed with **Fix names**.
 13. In **Play**, choose the entry to start from at the top; when a conversation ends, **Then: ▶ …** continues from another entry, keeping the events. The **Variables** box shows events by their plain names.
+
+### Writing together
+
+- Use a folder that is synced on both computers (Google Drive, OneDrive…). One person puts the document there with **Save as…**, the other opens that file with **Open**.
+- When the file changes on the other computer, the open document updates by itself. Opening the same file again does not create another copy.
+- If the document changed in both places, the app asks which version to keep; the other one is kept as a separate document. Taking turns works better than writing at the same time.
 
 ### Shortcuts
 
