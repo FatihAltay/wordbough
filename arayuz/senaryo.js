@@ -4,18 +4,26 @@
  *          Boş öğede Enter: eylem olur; boş eylemde normal yazıya döner.
  *   (      boş diyalog satırında parantez açar.
  *   Tab    öğenin türünü sırayla değiştirir (Shift+Tab geri). Boş normal paragrafta senaryoyu başlatır.
+ * Cutscene: "cutscene" satırıyla başlar, arkasındaki kesintisiz senaryo satırları ona aittir.
+ *   İçinde ayrıca kamera, hareket, efekt, ses, bekle satırları vardır ve Tab bunları da dolaşır.
  *   Karakter yazarken bilinen adlar tamamlanır; Enter ya da Tab ile kabul edilir.
  * Paragraflar <p class="sn-…"> olarak saklanır.
  */
 (function () {
 	"use strict";
 	const S = window.SenaryoCeviri;
-	const { TURLER, SONRAKI } = S;
+	const { TURLER, SONRAKI, HEPSI, CUTSCENE, CUTSCENE_SIRASI } = S;
 
 	/** Paragrafın senaryo türü (yoksa null). */
 	function turu(blok) {
 		if (!blok || blok.nodeType !== 1 || blok.tagName !== "P") return null;
-		for (const c of blok.classList) if (c.startsWith("sn-") && TURLER.includes(c.slice(3))) return c.slice(3);
+		for (const c of blok.classList) if (c.startsWith("sn-") && HEPSI.includes(c.slice(3))) return c.slice(3);
+		return null;
+	}
+
+	/** Satırın ait olduğu cutscene'in ad satırı (yoksa null). */
+	function cutsceneBasi(blok) {
+		for (let b = blok; b && turu(b); b = b.previousElementSibling) if (turu(b) === "cutscene") return b;
 		return null;
 	}
 
@@ -194,6 +202,15 @@
 				if (!tur) return;
 				e.preventDefault();
 				tamamlamayiKabulEt(blok);
+				if (tur === "cutscene" && bosMu(blok)) { // adsız cutscene: ad satırı kalır, ilk satıra geçilir
+					const p = document.createElement("p");
+					p.className = "sn-" + SONRAKI.cutscene;
+					p.append(document.createElement("br"));
+					blok.after(p);
+					imleciKoy(p, true);
+					kirlendi(); durum();
+					return;
+				}
 				if (!getSelection().isCollapsed) document.execCommand("delete");
 				if (bosMu(blok)) {
 					// Boş öğede Enter: eylem olur; boş eylemde senaryodan çıkılır
@@ -210,7 +227,7 @@
 				document.execCommand("insertParagraph");
 				const yeni = imlecBlogu();
 				if (yeni && yeni !== blok) {
-					turVer(yeni, sonda ? SONRAKI[tur] : tur);
+					turVer(yeni, sonda ? SONRAKI[tur] : tur === "cutscene" ? "eylem" : tur);
 					if (sonda) imleciKoy(yeni, true);
 				}
 				kirlendi(); durum();
@@ -229,8 +246,9 @@
 				if (!tur && !(blok.tagName === "P" && bosMu(blok) && !e.shiftKey)) return;
 				e.preventDefault();
 				if (tamamlamayiKabulEt(blok)) { kirlendi(); return; }
-				const sira = tur ? (TURLER.indexOf(tur) + (e.shiftKey ? TURLER.length - 1 : 1)) % TURLER.length : TURLER.indexOf("eylem");
-				const yeniTur = TURLER[sira];
+				if (tur === "cutscene") return;
+				const dizi = CUTSCENE.includes(tur) || cutsceneBasi(blok) ? CUTSCENE_SIRASI : TURLER;
+				const yeniTur = tur ? dizi[(dizi.indexOf(tur) + (e.shiftKey ? dizi.length - 1 : 1)) % dizi.length] : "eylem";
 				const ofset = imlecOfseti(blok);
 				const yeni = turVer(blok, yeniTur);
 				if (tur === "parantez" && /^\(\s*\)$/.test(yeni.textContent.trim())) { yeni.textContent = ""; yeni.append(document.createElement("br")); imleciKoy(yeni, true); }
@@ -240,8 +258,54 @@
 			}
 		});
 
-		return { turu, ayarla, imlecTuru: () => turu(imlecBlogu()), secimBloklari, blokBul };
+		/** İmlecin olduğu yere yeni bir cutscene açar; imleç adına gelir. satirlar: şablonun satırları, ad: şablonun adı. */
+		function cutsceneEkle(satirlar, ad) {
+			const blok = imlecBlogu();
+			const yeni = document.createElement("p");
+			yeni.append(document.createElement("br"));
+			if (!blok) kagit.append(yeni);
+			else if (blok.tagName === "P" && bosMu(blok)) blok.replaceWith(yeni);
+			else blok.after(yeni);
+			// Arkasındaki senaryo satırları yanlışlıkla bu cutscene'e katılmasın; en sonda da yazacak yer kalsın
+			if (!yeni.nextElementSibling || turu(yeni.nextElementSibling)) {
+				const bos = document.createElement("p");
+				bos.append(document.createElement("br"));
+				yeni.after(bos);
+			}
+			kagit.focus();
+			imleciKoy(yeni, true);
+			// execCommand: Ctrl+Z bütün cutscene'i birden geri alsın
+			const kac = (m) => m.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+			const isaret = "data-yeni-cutscene";
+			document.execCommand("insertHTML", false, [{ tur: "cutscene", metin: ad || "" }, ...(satirlar || [])]
+				.map((o, i) => `<p class="sn-${o.tur}"${i ? "" : " " + isaret + "='1'"}>${kac(o.metin) || "<br>"}</p>`).join(""));
+			const bas = kagit.querySelector("[" + isaret + "]");
+			if (bas) {
+				bas.removeAttribute(isaret);
+				const r = document.createRange();
+				r.selectNodeContents(bas); // şablonun adı seçili gelsin, yazınca değişsin
+				const s = getSelection();
+				s.removeAllRanges(); s.addRange(r);
+				if (!ad) s.collapseToStart();
+				bas.scrollIntoView({ block: "nearest" });
+			}
+			kirlendi(); durum();
+		}
+
+		/** Satırın yazısını değiştirir (hazır ifade seçilince); geri alınabilir. */
+		function satirYaz(metin) {
+			const blok = imlecBlogu();
+			if (!blok) return;
+			const r = document.createRange();
+			r.selectNodeContents(blok);
+			const s = getSelection();
+			s.removeAllRanges(); s.addRange(r);
+			document.execCommand("insertText", false, metin);
+			kirlendi(); durum();
+		}
+
+		return { turu, satirYaz, adlar, cutsceneEkle, ayarla, imlecTuru: () => turu(imlecBlogu()), imlecBlogu, secimBloklari, blokBul };
 	}
 
-	window.Senaryo = { kur, turu };
+	window.Senaryo = { kur, turu, cutsceneBasi };
 })();

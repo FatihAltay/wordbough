@@ -12,7 +12,7 @@ const K = require("../ortak/kimlik.js");
 const surum = require("../package.json").version;
 
 const DIST = path.join(__dirname, "..", "dist");
-const EXE = path.join(DIST, "win-unpacked", K.kimlik + ".exe");
+const EXE = process.env.WORDBOUGH_EXE || path.join(DIST, "win-unpacked", K.kimlik + ".exe");
 const GECICI = fs.mkdtempSync(path.join(os.tmpdir(), K.kimlik + "-guncelleme-"));
 const latest = fs.readFileSync(path.join(DIST, "latest.yml"), "utf8");
 let yayimlanan = latest; // önce aynı sürüm
@@ -30,8 +30,9 @@ async function main() {
 	await new Promise((r) => sunucu.listen(0, "127.0.0.1", r));
 	const port = 9700 + Math.floor(Math.random() * 200);
 	const uyg = spawn(EXE, [`--remote-debugging-port=${port}`], {
-		env: Object.assign({}, process.env, {
+		env: Object.assign({ WORDBOUGH_GIZLI: "1" }, process.env, {
 			WORDBOUGH_VERI: path.join(GECICI, "veri"), WORDBOUGH_YEDEKLER: [path.join(GECICI, "y1"), path.join(GECICI, "y2")].join(path.delimiter),
+			LOCALAPPDATA: path.join(GECICI, "yerel"), // indirilenler kurulu uygulamanın önbelleğine karışmasın
 			WORDBOUGH_DIL: "tr", WORDBOUGH_GUNCELLEME_URL: `http://127.0.0.1:${sunucu.address().port}/`,
 		}), stdio: "ignore",
 	});
@@ -53,12 +54,20 @@ async function main() {
 		kontrol(await bekleDurum("hazir", 90), "'Şimdi denetle' yeni sürümü buldu ve arka planda indirdi");
 		const dugme = await js(`[!document.querySelector("#btn-guncelle").hidden, document.querySelector("#btn-guncelle").textContent]`);
 		kontrol(dugme && dugme[0] && dugme[1].includes("0.9.9-beta.9"), "üst çubukta Güncelle düğmesi çıktı: " + (dugme && dugme[1]));
+		await js(`document.querySelector("#kurulum[open]") && document.querySelector("#btn-kurulum-tamam").click()`); // ilk kurulum penceresi her şeyin önünde durur
+		for (let i = 0; i < 30 && !(await js(`!document.querySelector("#kurulum[open]") && !!document.querySelector("#acilis")`)); i++) await new Promise((r) => setTimeout(r, 200));
+		const kart = () => js(`!document.querySelector("#guncelleme-karti").hidden && document.querySelector("#guncelleme-karti-ad").textContent`);
+		kontrol(String(await kart()).includes("0.9.9-beta.9"), "bildirim çıktı: " + await kart());
+		kontrol(await js(`(() => { const k = document.querySelector("#btn-guncelleme-kur").getBoundingClientRect(); return document.elementFromPoint(k.x + k.width / 2, k.y + k.height / 2)?.id; })()`) === "btn-guncelleme-kur", "bildirim başka pencerelerin altında kalmıyor");
+		if (process.env.WORDBOUGH_FOTO) { const id = ++n; const f = await new Promise((ok) => { bek.set(id, ok); ws.send(JSON.stringify({ id, method: "Page.captureScreenshot", params: { format: "png" } })); }); fs.writeFileSync(process.env.WORDBOUGH_FOTO, Buffer.from(f.result.data, "base64")); }
+		await js(`document.querySelector("#btn-guncelleme-sonra").click()`);
+		kontrol(await kart() === false && await js(`!document.querySelector("#btn-guncelle").hidden`), "Şimdi değil bildirimi kapattı, üstteki düğme kaldı");
 		ws.close();
 	} finally {
 		uyg.kill(); // kurulum yapılmadan sonlandır
 		sunucu.close();
 		setTimeout(() => {
-			for (const d of [GECICI, path.join(process.env.LOCALAPPDATA || "", K.kimlik + "-updater")]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* kilitli */ } }
+			try { fs.rmSync(GECICI, { recursive: true, force: true }); } catch (_) { /* kilitli */ }
 		}, 1500);
 	}
 	console.log(hata ? `\n${hata} kontrol başarısız` : "\nHepsi geçti ✓");

@@ -7,6 +7,12 @@ const { t } = require("../ortak/dil.js");
 
 const ALTI_SAAT = 6 * 60 * 60 * 1000;
 
+/** Uygulama yönetici izni isteyen bir klasöre mi kurulu. */
+function yoneticiIster(exe, ortam = process.env) {
+	return [ortam.ProgramFiles, ortam["ProgramFiles(x86)"], ortam.ProgramW6432].filter(Boolean)
+		.some((k) => exe.toLowerCase().startsWith(k.toLowerCase() + "\\"));
+}
+
 function kur({ pencere, ayarOku, ayarKaydet, kapatmayaIzinVer }) {
 	let autoUpdater = null;
 	try { ({ autoUpdater } = require("electron-updater")); } catch (_) { /* paket yoksa güncelleme yok */ }
@@ -25,7 +31,9 @@ function kur({ pencere, ayarOku, ayarKaydet, kapatmayaIzinVer }) {
 	if (autoUpdater) {
 		autoUpdater.logger = null;
 		autoUpdater.autoDownload = true;
-		autoUpdater.autoInstallOnAppQuit = true;
+		// Bütün kullanıcılar için kurulduysa (Program Files) kurulum yönetici izni sorar; uygulamayı kapatınca
+		// durduk yere izin penceresi çıkmasın, yalnız "Güncelle" denince kurulsun.
+		autoUpdater.autoInstallOnAppQuit = !yoneticiIster(process.execPath);
 		autoUpdater.allowPrerelease = /-/.test(app.getVersion()); // ön sürümdeyken ön sürümleri de al
 		if (testAdresi) {
 			autoUpdater.forceDevUpdateConfig = true;
@@ -56,7 +64,9 @@ function kur({ pencere, ayarOku, ayarKaydet, kapatmayaIzinVer }) {
 	ipcMain.handle("guncelleme-kur", () => {
 		if (durum.durum !== "hazir") return { ok: false, hata: t("Güncelleme hazır değil.") };
 		kapatmayaIzinVer();
-		setImmediate(() => autoUpdater.quitAndInstall(false, true));
+		if (testAdresi) return { ok: true, deger: "test" }; // test asla kurulum yapmasın
+		// Sihirbaz açılmadan kurar, sonra uygulamayı yeniden açar
+		setImmediate(() => autoUpdater.quitAndInstall(true, true));
 		return { ok: true, deger: true };
 	});
 
@@ -68,4 +78,4 @@ function kur({ pencere, ayarOku, ayarKaydet, kapatmayaIzinVer }) {
 	return { denetle };
 }
 
-module.exports = { kur };
+module.exports = { kur, yoneticiIster };

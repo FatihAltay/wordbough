@@ -469,7 +469,7 @@
 				if (c.nodeType !== 1) continue;
 				if (!izinli.has(c.tagName)) { if (["SCRIPT", "STYLE", "IFRAME", "OBJECT", "META", "LINK"].includes(c.tagName)) c.remove(); else { gez(c); c.replaceWith(...c.childNodes); } continue; }
 				for (const a of [...c.attributes]) {
-					const ok = a.name === "style" || (c.tagName === "P" && a.name === "class" && /^sn-(sahne|eylem|karakter|parantez|diyalog|gecis)$/.test(a.value.trim())) || (c.tagName === "FIGURE" && (a.name === "class" || a.name === "data-id" || a.name === "contenteditable")) || (c.tagName === "IMG" && a.name === "src" && /^data:image\//.test(a.value)) || (c.tagName === "FONT" && (a.name === "face" || a.name === "color")) || (c.tagName === "A" && a.name === "href" && /^https?:/.test(a.value));
+					const ok = a.name === "style" || (c.tagName === "P" && a.name === "class" && a.value.trim().startsWith("sn-") && window.SenaryoCeviri.HEPSI.includes(a.value.trim().slice(3))) || (c.tagName === "FIGURE" && (a.name === "class" || a.name === "data-id" || a.name === "contenteditable")) || (c.tagName === "IMG" && a.name === "src" && /^data:image\//.test(a.value)) || (c.tagName === "FONT" && (a.name === "face" || a.name === "color")) || (c.tagName === "A" && a.name === "href" && /^https?:/.test(a.value));
 					if (!ok) c.removeAttribute(a.name);
 				}
 				if (c.hasAttribute("style")) c.setAttribute("style", c.getAttribute("style").replace(/(position|z-index|behavior|expression)[^;]*;?/gi, ""));
@@ -525,6 +525,13 @@
 
 	const senaryo = window.Senaryo.kur({ kagit, kirlendi: () => kirlendi(), durum: () => durumuGuncelle(), karakterler: () => karakterler() });
 
+	/** Cutscene satırlarının başında görünen etiketler. Biçim sayfasına yazılır ki PDF'e de gitsin. */
+	const ETIKETLI = { cutscene: "Cutscene", kamera: t("Kamera"), hareket: t("Hareket"), efekt: t("Efekt"), ses: t("Ses"), bekle: t("Bekle") };
+	{
+		const sayfa = document.styleSheets[0];
+		for (const [k, ad] of Object.entries(ETIKETLI)) sayfa.insertRule(`#kagit p.sn-${k}::before { content: ${JSON.stringify(ad)}; }`, sayfa.cssRules.length);
+	}
+
 	/** Paragraf türü seçici: "p", "h1"…, ya da senaryo öğesi "sn-…". */
 	function paragrafTuru(deger) {
 		if (/^sn-/.test(deger)) return senaryo.ayarla(deger.slice(3));
@@ -544,9 +551,64 @@
 		let ilk = bas, son = bas;
 		while (ilk.previousElementSibling && turu(ilk.previousElementSibling)) ilk = ilk.previousElementSibling;
 		while (son.nextElementSibling && turu(son.nextElementSibling)) son = son.nextElementSibling;
+		// Bir cutscene'in içindeyse yalnız o cutscene
+		const cs = window.Senaryo.cutsceneBasi(bas);
+		if (cs) ilk = cs;
 		const liste = [];
-		for (let b = ilk; b; b = b.nextElementSibling) { liste.push(b); if (b === son) break; }
+		for (let b = ilk; b; b = b.nextElementSibling) {
+			if (b !== ilk && turu(b) === "cutscene") break;
+			liste.push(b);
+			if (b === son) break;
+		}
 		return liste;
+	}
+
+	/** Cutscene'de adı geçecek iki kişi: önce satırdan önce konuşan ya da hareket eden, sonra öteki. */
+	function cutsceneKisileri(blok) {
+		const adlar = senaryo.adlar();
+		const k = (x) => x.toLocaleLowerCase("tr");
+		let a = null;
+		for (let b = blok && blok.previousElementSibling; b && !a && window.Senaryo.turu(b); b = b.previousElementSibling) {
+			const yazi = k(b.textContent.trim());
+			if (["karakter", "hareket"].includes(window.Senaryo.turu(b))) a = adlar.find((x) => yazi === k(x) || yazi.startsWith(k(x) + " "));
+		}
+		a = a || adlar[0] || t("Oyuncu");
+		return [a, adlar.find((x) => k(x) !== k(a)) || t("Öteki karakter")];
+	}
+
+	function cutsceneMenusu() {
+		const kap = $("#cutscene-menu");
+		const K2 = window.Cutscene2B;
+		const oge = (ad, fn) => el("button", { onmousedown: (e) => e.preventDefault(), onclick: () => { kap.hidden = true; if (D.belge) fn(); } }, ad);
+		kap.replaceChildren(
+			oge(t("Boş"), () => senaryo.cutsceneEkle()),
+			el("p", { class: "kucuk" }, t("2D şablonlar")),
+			...K2.SABLONLAR.map((s) => oge(t(s.ad), () => { const [a, b] = cutsceneKisileri(null); senaryo.cutsceneEkle(K2.sablonSatirlari(s.id, a, b, Dil.kod()), t(s.ad)); })));
+		kap.hidden = !kap.hidden;
+	}
+
+	/** İmleç bir cutscene'in içindeyken altta görünen satır türleri; tıklayınca satır o türe döner. */
+	function cutsceneCubugu() {
+		const kap = $("#cutscene-cubugu");
+		const blok = senaryo.imlecBlogu();
+		const tur = blok && window.Senaryo.cutsceneBasi(blok) ? window.Senaryo.turu(blok) : null;
+		kap.hidden = !tur;
+		if (!tur) return;
+		const K = window.Kisayollar;
+		const adlar = { kamera: t("Kamera"), hareket: t("Hareket"), eylem: t("Eylem"), karakter: t("Karakter"), parantez: t("Parantez"), diyalog: t("Diyalog"), efekt: t("Efekt"), ses: t("Ses"), bekle: t("Bekle"), gecis: t("Geçiş"), sahne: t("Sahne") };
+		// Boş satırda (ya da hazır bir ifade seçiliyken) 2D için hazır ifadeler
+		const [a, b] = cutsceneKisileri(blok);
+		const hazir = window.Cutscene2B.ifadeler(tur, a, b, Dil.kod());
+		const yazi = blok.textContent.replace(/\u200b/g, "").trim();
+		const oneri = !yazi || hazir.includes(yazi) ? hazir : [];
+		kap.replaceChildren(
+			oneri.length ? el("div", { class: "hazir" }, oneri.map((m) => el("button", { class: m === yazi ? "aktif" : "", onmousedown: (e) => e.preventDefault(), onclick: () => senaryo.satirYaz(m) }, tur === "bekle" ? t("{n} sn", { n: m }) : m))) : null,
+			...Object.entries(adlar).map(([k, ad]) => el("button", { class: k === tur ? "aktif" : "", disabled: tur === "cutscene", onmousedown: (e) => e.preventDefault(), onclick: () => paragrafTuru("sn-" + k) },
+				ad, K.al("sn-" + k) ? el("kbd", null, K.goster(K.al("sn-" + k), "tus")) : null)),
+			el("span", { class: "nasil" }, tur === "cutscene" ? t("Cutscene'in adını yaz, Enter'a bas.") : t("Enter: yeni satır. Tab: türü değiştir. Boş eylemde Enter: çık.")));
+		// Yazılan satır çubuğun arkasında kalmasın
+		const tasan = blok.getBoundingClientRect().bottom + 12 - kap.getBoundingClientRect().top;
+		if (getSelection().isCollapsed && tasan > 0 && blok.offsetHeight < 300) $("#masa").scrollTop += tasan;
 	}
 
 	function senaryoDugmeleri() {
@@ -569,7 +631,8 @@
 		if (!ogeler.length) { bildir("Önce senaryo paragraflarını seç.", true); return; }
 		const id = yeniId();
 		const n = Object.keys(D.belge.diyaloglar).length + 1;
-		D.belge.diyaloglar[id] = { ad: t("Diyalog {n}", { n }), metin: window.SenaryoCeviri.diyalogaCevir(ogeler, karakterler()), konum: {}, disDosya: null };
+		const cs = ogeler.find((o) => o.tur === "cutscene" && o.metin.trim());
+		D.belge.diyaloglar[id] = { ad: cs ? cs.metin.trim() : t("Diyalog {n}", { n }), metin: window.SenaryoCeviri.diyalogaCevir(ogeler, karakterler(), ayar()), konum: {}, disDosya: null };
 		// Yeni karakterler listeye girsin
 		const bilinen = karakterler().map((a) => a.toLocaleLowerCase("tr"));
 		for (const o of ogeler) {
@@ -578,8 +641,10 @@
 		}
 		// Ctrl+Z ile geri alınabilsin diye kâğıt değişikliği execCommand ile
 		const r = document.createRange();
-		r.setStartBefore(bloklar[0]);
-		r.setEndAfter(bloklar[bloklar.length - 1]);
+		// Aralık paragrafların içinde kalsın; dışına taşarsa arkadaki paragrafın türü silinir
+		const sonBlok = bloklar[bloklar.length - 1];
+		r.setStart(bloklar[0], 0);
+		r.setEnd(sonBlok, sonBlok.childNodes.length);
 		const sec = getSelection();
 		sec.removeAllRanges(); sec.addRange(r);
 		document.execCommand("insertHTML", false, `<figure class="dal-blok" data-id="${id}" contenteditable="false"></figure><p><br></p>`);
@@ -599,7 +664,7 @@
 		const b = D.belge.diyaloglar[D.bolum];
 		const fig = kagit.querySelector(`figure.dal-blok[data-id="${D.bolum}"]`);
 		if (!b || !fig) return;
-		const r = window.SenaryoCeviri.senaryoyaCevir(b.metin, ayar());
+		const r = window.SenaryoCeviri.senaryoyaCevir(b.metin, ayar(), Dil.kod());
 		if (r.hata) {
 			const neden = {
 				secenek: "Bu diyalogda seçenek var. Yalnız düz akan (seçeneksiz, koşulsuz) diyaloglar senaryoya çevrilir.",
@@ -613,7 +678,10 @@
 		const kac = (m) => String(m).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
 		const html = r.ogeler.map((o) => `<p class="sn-${o.tur}">${kac(o.metin) || "<br>"}</p>`).join("") || "<p><br></p>";
 		// Ctrl+Z ile geri alınabilsin diye execCommand: imleci bloğun hemen arkasına koyup geri silmek bloğu kaldırır
-		if (!fig.nextElementSibling || fig.nextElementSibling.matches("figure")) fig.after(el("p", null, el("br")));
+		// İki yanında boş satır yoksa ekle: yoksa ilk ve son satır komşu paragraflarla birleşir
+		const bosSatir = (e) => e && e.tagName === "P" && !e.className && !e.textContent.trim() && !e.querySelector("img");
+		if (!bosSatir(fig.nextElementSibling)) fig.after(el("p", null, el("br")));
+		if (!bosSatir(fig.previousElementSibling)) fig.before(el("p", null, el("br")));
 		kagit.focus();
 		const sec = getSelection();
 		const rg = document.createRange();
@@ -759,6 +827,7 @@
 			case "kaydet": return kaydet(true);
 			case "panel": return panelAc($("#sag").hidden);
 			case "diyalog-ekle": return diyalogEkle();
+			case "cutscene-ekle": return D.belge && senaryo.cutsceneEkle();
 			case "tema": return temaDegistir();
 			case "bul": return bul.ac(false);
 			case "bul-degistir": return bul.ac(true);
@@ -767,7 +836,7 @@
 			case "sekme-kapat": return sekme.kapatSimdiki();
 			case "sekme-sonraki": return sekme.sonraki();
 			case "sekme-onceki": return sekme.onceki();
-			case "sn-sahne": case "sn-eylem": case "sn-karakter": case "sn-parantez": case "sn-diyalog": case "sn-gecis": case "sn-normal":
+			case "sn-sahne": case "sn-eylem": case "sn-karakter": case "sn-parantez": case "sn-diyalog": case "sn-gecis": case "sn-normal": case "sn-kamera": case "sn-hareket": case "sn-efekt": case "sn-ses": case "sn-bekle":
 				if (document.activeElement !== kagit) return; // yalnız kâğıtta yazarken
 				return paragrafTuru(id === "sn-normal" ? "p" : id);
 			default:
@@ -852,11 +921,14 @@
 	// --- Güncellemeler ---------------------------------------------------------------------
 
 	let guncellemeBilgisi = null;
+	let ertelenenSurum = null; // "Şimdi değil" denen sürüm: uygulama yeniden açılana kadar bildirilmez
 	function guncellemeCiz(g) {
 		guncellemeBilgisi = g;
 		const dugme = $("#btn-guncelle"), durum = $("#guncelleme-durumu");
 		dugme.hidden = g.durum !== "hazir";
 		if (g.durum === "hazir") dugme.textContent = t("Güncelle ({surum})", { surum: g.yeni });
+		$("#guncelleme-karti").hidden = g.durum !== "hazir" || ertelenenSurum === g.yeni;
+		if (g.durum === "hazir") $("#guncelleme-karti-ad").textContent = t("Yeni sürüm hazır: {surum}", { surum: g.yeni });
 		durum.hidden = g.durum !== "indiriliyor";
 		if (g.durum === "indiriliyor") durum.textContent = t("Güncelleme indiriliyor… %{yuzde}", { yuzde: g.yuzde || 0 });
 		const bilgi = $("#guncelleme-bilgi");
@@ -879,12 +951,16 @@
 		guncellemeCiz(await masa.guncellemeDurumu());
 		$("#btn-guncelleme-denetle").addEventListener("click", () => masa.guncellemeDenetle());
 		$("#guncelleme-otomatik").addEventListener("change", async (e) => guncellemeCiz(await masa.guncellemeOtomatik(e.target.checked)));
-		$("#btn-guncelle").addEventListener("click", async () => {
+		const guncelle = async () => {
+			$("#guncelleme-karti").hidden = true;
 			await kaydet(true);
 			await bekleyenBaglantilariYaz();
 			bildir(t("Güncelleniyor, uygulama yeniden başlayacak…"));
 			masa.guncellemeKur().catch((e) => bildir(e.message, true));
-		});
+		};
+		$("#btn-guncelle").addEventListener("click", guncelle);
+		$("#btn-guncelleme-kur").addEventListener("click", guncelle);
+		$("#btn-guncelleme-sonra").addEventListener("click", () => { ertelenenSurum = guncellemeBilgisi.yeni; $("#guncelleme-karti").hidden = true; });
 	}
 
 	// --- Oyuna aktar: çeviri, seslendirme, Ink, Yarn ----------------------------------------
@@ -1140,6 +1216,7 @@
 		const sn = window.Senaryo.turu(blok);
 		$("#paragraf").value = sn ? "sn-" + sn : ["h1", "h2", "h3", "blockquote"].includes(tur) ? tur : "p";
 		senaryoDugmeleri();
+		cutsceneCubugu();
 		for (const b of document.querySelectorAll("#bicim [data-komut]")) {
 			let aktif = false;
 			try { aktif = document.queryCommandState(b.dataset.komut); } catch (_) { /* yok */ }
@@ -1173,6 +1250,9 @@
 		for (const e of kagit.children) {
 			if (/^H[1-3]$/.test(e.tagName) && e.textContent.trim()) {
 				kap.append(el("a", { class: e.tagName.toLowerCase(), onclick: () => e.scrollIntoView({ behavior: "smooth", block: "start" }) }, e.textContent.trim()));
+				say++;
+			} else if (window.Senaryo.turu(e) === "cutscene") {
+				kap.append(el("a", { class: "anahat-cutscene", onclick: () => e.scrollIntoView({ behavior: "smooth", block: "start" }) }, "Cutscene: " + (e.textContent.trim() || t("adsız"))));
 				say++;
 			} else if (window.Senaryo.turu(e) === "sahne" && e.textContent.trim()) {
 				kap.append(el("a", { class: "anahat-sahne", onclick: () => e.scrollIntoView({ behavior: "smooth", block: "start" }) }, e.textContent.trim().toLocaleUpperCase("tr")));
@@ -1246,6 +1326,7 @@
 				const sn = window.Senaryo.turu(e);
 				const p = parcalar(e).map((x) => Object.assign({}, x, { font: undefined, boyut: undefined }));
 				if (window.SenaryoCeviri.BUYUK.has(sn)) p.forEach((x) => { x.metin = x.metin.toLocaleUpperCase("tr"); });
+				if (ETIKETLI[sn]) p.unshift({ metin: ETIKETLI[sn] + ": ", kalin: true }); // ekrandaki etiket CSS'ten gelir, Word'e elle
 				sonuc.push({ tur: "senaryo", sn, parcalar: p });
 			}
 			else if (etiket === "DIV" && [...e.children].some((x) => /^(P|H[1-3]|UL|OL|BLOCKQUOTE|FIGURE|DIV|HR)$/.test(x.tagName))) for (const c of e.childNodes) isle(c, seviye);
@@ -1519,6 +1600,10 @@
 		$("#paragraf").addEventListener("change", (e) => paragrafTuru(e.target.value));
 		$("#btn-diyaloga-cevir").addEventListener("mousedown", (e) => e.preventDefault());
 		$("#btn-diyaloga-cevir").addEventListener("click", senaryoyuDiyalogaCevir);
+		$("#btn-cutscene").addEventListener("mousedown", (e) => e.preventDefault()); // imleç yerinde kalsın
+		$("#btn-cutscene").addEventListener("click", (e) => { e.stopPropagation(); cutsceneMenusu(); });
+		document.addEventListener("click", () => { $("#cutscene-menu").hidden = true; });
+		document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#cutscene-menu").hidden = true; });
 		$("#btn-senaryoya-cevir").addEventListener("click", diyaloguSenaryoyaCevir);
 		const bs = $("#boyut");
 		for (const b of BOYUTLAR) bs.append(el("option", { value: b }, String(b)));

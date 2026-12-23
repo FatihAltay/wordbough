@@ -62,6 +62,14 @@
 			<option value="sn-diyalog">Diyalog</option>
 			<option value="sn-gecis">Geçiş</option>
 		</optgroup>
+		<optgroup label="Cutscene">
+			<option value="sn-cutscene">Cutscene adı</option>
+			<option value="sn-kamera">Kamera</option>
+			<option value="sn-hareket">Hareket</option>
+			<option value="sn-efekt">Efekt</option>
+			<option value="sn-ses">Ses</option>
+			<option value="sn-bekle">Bekle</option>
+		</optgroup>
 	</select>
 	<input id="yazi-tipi" list="yazi-tipleri" title="Yazı tipi (bilgisayardaki bütün yazı tipleri)" spellcheck="false">
 	<datalist id="yazi-tipleri"></datalist>
@@ -83,6 +91,10 @@
 	<button id="btn-ayrac" class="ikon" title="Sahne ayracı (* * *)">✱</button>
 	<div class="bosluk"></div>
 	<button id="btn-diyaloga-cevir" class="diyalog-ekle" hidden title="Bu senaryo parçasını seçenek eklenebilen bir diyaloğa çevir">Diyaloğa çevir</button>
+	<div class="cutscene-ekle">
+		<button id="btn-cutscene" class="diyalog-ekle" title="İmlecin olduğu yere bir cutscene (ara sahne) ekle">+ Cutscene</button>
+		<div id="cutscene-menu" hidden></div>
+	</div>
 	<button id="btn-diyalog" class="diyalog-ekle" title="İmlecin olduğu yere dallanan bir diyalog ekle">+ Diyalog</button>
 </div>
 
@@ -102,6 +114,7 @@
 
 	<main id="masa">
 		<article id="kagit" contenteditable="true" spellcheck="true"></article>
+		<div id="cutscene-cubugu" hidden></div>
 	</main>
 
 	<aside id="sag" hidden>
@@ -128,6 +141,14 @@
 </div>
 
 <div id="bildirim" role="status" hidden></div>
+<div id="guncelleme-karti" role="status" hidden>
+	<b id="guncelleme-karti-ad"></b>
+	<p>Belgen kaydedilir, uygulama güncellenip yeniden açılır. Windows izin sorarsa Evet de.</p>
+	<div class="dialog-dugmeler">
+		<button id="btn-guncelleme-sonra">Şimdi değil</button>
+		<button id="btn-guncelleme-kur" class="ana">Güncelle</button>
+	</div>
+</div>
 
 <dialog id="kurulum">
 	<label class="dil-sec">Dil <select id="kurulum-dil"></select></label>
@@ -223,6 +244,7 @@
 <script src="../ortak/dal-agaci.js"></script>
 <script src="../ortak/etiketler.js"></script>
 <script src="../ortak/aktarim.js"></script>
+<script src="../ortak/cutscene.js"></script>
 <script src="../ortak/senaryo.js"></script>
 <script src="kisayollar.js"></script>
 <script src="panel.js"></script>

@@ -69,10 +69,14 @@ function eskiYedekleriBul() {
 	return [...new Set(bulunan)];
 }
 
+/** WORDBOUGH_GIZLI=1: pencere hiç gösterilmez. Testler bunu verir ki bilgisayarı kullananın önüne geçmesin.
+ *  Ekran dışında çizilir (offscreen); yoksa hareketsiz gizli pencere kare üretmez, ekran görüntüsü takılır. */
+const GIZLI = process.env.WORDBOUGH_GIZLI === "1";
+
 /** WORDBOUGH_EKRAN (ekranın adından bir parça, ör. "M70F"): pencere o ekranda, tam boy açılır. Testler için. */
 function ekranaYerlestir(p) {
 	const ad = process.env.WORDBOUGH_EKRAN;
-	if (!ad) return;
+	if (!ad || GIZLI) return;
 	const { screen } = require("electron");
 	const ekran = screen.getAllDisplays().find((d) => String(d.label || "").toLowerCase().includes(ad.toLowerCase()));
 	if (!ekran) return;
@@ -82,12 +86,12 @@ function ekranaYerlestir(p) {
 
 function pencereAc() {
 	pencere = new BrowserWindow({
-		width: 1440, height: 900, minWidth: 900, minHeight: 600,
+		width: 1440, height: 900, minWidth: 900, minHeight: 600, show: !GIZLI,
 		title: KIMLIK.ad,
 		icon: path.join(__dirname, "simge.png"),
 		backgroundColor: "#dde2ea",
 		autoHideMenuBar: true,
-		webPreferences: { preload: path.join(__dirname, "onyukle.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true },
+		webPreferences: { preload: path.join(__dirname, "onyukle.js"), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true, backgroundThrottling: !GIZLI, offscreen: GIZLI },
 	});
 	ekranaYerlestir(pencere);
 	pencere.loadFile(path.join(__dirname, "..", "arayuz", "index.html"));

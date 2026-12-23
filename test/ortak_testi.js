@@ -42,7 +42,7 @@ async function uygulama(ad, port) {
 	const kok = path.join(GECICI, ad), dis = path.join(kok, "disari");
 	fs.mkdirSync(dis, { recursive: true });
 	const surec = spawn(require("electron"), [KOK, `--remote-debugging-port=${port}`], {
-		env: Object.assign({}, process.env, { WORDBOUGH_VERI: path.join(kok, "veri"), WORDBOUGH_YEDEKLER: path.join(kok, "Yedek"), WORDBOUGH_TEST_KLASORU: dis, WORDBOUGH_DIL: "tr" }), stdio: "ignore",
+		env: Object.assign({ WORDBOUGH_GIZLI: "1" }, process.env, { WORDBOUGH_VERI: path.join(kok, "veri"), WORDBOUGH_YEDEKLER: path.join(kok, "Yedek"), WORDBOUGH_TEST_KLASORU: dis, WORDBOUGH_DIL: "tr" }), stdio: "ignore",
 	});
 	const u = { surec, dis };
 	try {

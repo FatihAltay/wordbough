@@ -57,7 +57,7 @@ fs.writeFileSync(path.join(VERI, "Belgeler", "The Tower Gate" + KIMLIK.belgeUzan
 
 async function main() {
 	const port = 9600 + Math.floor(Math.random() * 300);
-	const uyg = spawn(require("electron"), [KOK, `--remote-debugging-port=${port}`], { env: Object.assign({}, process.env, { WORDBOUGH_VERI: VERI }), stdio: "ignore" });
+	const uyg = spawn(require("electron"), [KOK, `--remote-debugging-port=${port}`], { env: Object.assign({ WORDBOUGH_GIZLI: "1" }, process.env, { WORDBOUGH_VERI: VERI }), stdio: "ignore" });
 	try {
 		let h;
 		for (let i = 0; i < 100 && !h; i++) { try { h = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === "page"); } catch (_) { /* açılıyor */ } if (!h) await new Promise((r) => setTimeout(r, 200)); }

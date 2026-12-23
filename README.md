@@ -64,8 +64,13 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
   - Boş diyalog satırında **(** yazmak parantez açar.
   - Karakter yazarken bilinen adlar tamamlanır; **Enter** ya da **Tab** kabul eder.
   - **Diyaloğa çevir**: imleç bir senaryo parçasındayken (ya da senaryo paragrafları seçiliyken) üst çubukta çıkar. O parçayı seçenek ve koşul eklenebilen bir diyaloğa çevirir. Karakter ve diyalog konuşma satırı, eylem anlatıcı satırı olur. Sahne, geçiş ve parantez oyunda görünmeyen not satırları olur.
-  - **Senaryoya çevir** (Dallar panelinin üstünde): seçeneksiz, koşulsuz bir diyaloğu kâğıtta yeniden senaryo paragraflarına çevirir. **Ctrl+Z** iki kez basılınca geri alınır.
+  - **Senaryoya çevir** (Dallar panelinin üstünde): seçeneksiz, koşulsuz bir diyaloğu kâğıtta yeniden senaryo paragraflarına çevirir. **Ctrl+Z** ile geri alınır.
   - Word ve PDF çıktısında senaryo öğeleri aynı düzende yazılır.
+- **Cutscene**: **+ Cutscene** (**Ctrl+Shift+E**) imlecin olduğu yere bir ara sahne açar. Adını yaz, **Enter**'a bas, satırları sırayla yaz. Senaryo öğelerine ek olarak **Kamera**, **Hareket**, **Efekt**, **Ses** ve **Bekle** satırları vardır. İmleç cutscene'deyken altta satır türleri ve tuşları görünür; birine tıklamak ya da **Tab** satırın türünü değiştirir. Boş eylem satırında **Enter** cutscene'den çıkar.
+  - **2D şablonlar**: **+ Cutscene** menüsünde hazır sahneler var: karşılaşma, yeni yere giriş, eşya bulma, büyük düşman girişi, geçmişe dönüş, ayrılık. Satırlar senin karakterlerinle gelir, istediğini değiştirirsin.
+  - Boş bir satırda alttaki çubuk 2D için hazır ifadeler önerir (kamera takibi ve kaydırma, adım adım yürüme, ekran kararması, baş üstünde ünlem gibi). Tıklayınca satıra yazılır.
+  - Cutscene'ler İçindekiler'de listelenir, Word ve PDF'e etiketleriyle gider.
+  - **Diyaloğa çevir** cutscene'i kendi adıyla bir diyalog yapar. Oyunun ayarlarında `yuru`, `bak`, `goster`, `gizle` ve `bekle` komutları [örnek ayar dosyasındaki](ornekler/ornek-ayar.json) gibi tanımlıysa "Ada sağa 3 adım yürür", "Ada Kuzgun'a döner", "Ada görünür", "Ada kaybolur" ve süre satırları doğrudan komut olur, örneğin `$> yuru("ada", "sag", 3)`. Kalan kamera, hareket, efekt ve ses satırları oyunda görünmeyen not satırları olur.
 
 ## Dallanan diyaloglar
 
@@ -111,12 +116,15 @@ Hepsi **⚙ Ayarlar → Kısayollar**'dan değiştirilebilir: atamaya tıkla, ye
 | Boşlukta yeni düğüm | Çift tık |
 | Senaryo: Sahne, Eylem, Karakter, Parantez, Diyalog, Geçiş | Ctrl + 1 … Ctrl + 6 |
 | Normal yazıya dön | Ctrl + 7 |
+| Cutscene ekle | Ctrl + Shift + E |
+| Cutscene: Kamera, Hareket, Efekt | Ctrl + 8, Ctrl + Shift + H, Ctrl + Shift + U |
+| Cutscene: Ses, Bekle | Ctrl + 9, Ctrl + Shift + B |
 
 Düz sol tık seçmek ve kaydırmak için ayrılmıştır; düğümü taşımak için Shift basılı tutup sürükle.
 
 ## Güncellemeler
 
-Wordbough yeni sürümleri kendiliğinden denetler ve arka planda indirir; hazır olunca üst çubukta **Güncelle** düğmesi çıkar. Basınca belge kaydedilir ve uygulama yeniden başlayıp güncellenir (basmazsan bir sonraki kapanışta kurulur). **⚙ Ayarlar → Güncellemeler**'den kapatabilir ya da **Şimdi denetle** diyebilirsin. Uygulamanın internete çıktığı tek yer burasıdır ([PRIVACY.md](PRIVACY.md)).
+Wordbough yeni sürümleri kendiliğinden denetler ve arka planda indirir; hazır olunca sağ altta bir bildirim çıkar. **Güncelle**'ye basınca belge kaydedilir, yeni sürüm kurulur ve uygulama yeniden açılır. Uygulama Program Files'a kuruluysa Windows bunun için izin sorar. **Şimdi değil** dersen bildirim uygulamayı yeniden açana kadar gelmez; **Güncelle** düğmesi üst çubukta durur. Uygulama yalnız senin kullanıcın için kuruluysa güncelleme kapanışta da kurulur. **⚙ Ayarlar → Güncellemeler**'den kapatabilir ya da **Şimdi denetle** diyebilirsin. Uygulamanın internete çıktığı tek yer burasıdır ([PRIVACY.md](PRIVACY.md)).
 
 ## Oyun diyalogları: ayarlar, komutlar, portreler
 
@@ -258,8 +266,13 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
   - Typing **(** on an empty dialogue line opens a parenthetical.
   - Known names are completed while you type a character; **Enter** or **Tab** accepts.
   - **Make dialogue** appears in the top bar when the cursor is in a screenplay part (or screenplay paragraphs are selected). It turns that part into a dialogue that can have choices and conditions. Character and dialogue become speaker lines, actions become narrator lines; scenes, transitions and parentheticals become note lines that the game does not show.
-  - **Make screenplay** (top of the Branches panel) turns a dialogue without choices or conditions back into screenplay paragraphs on the page. Press **Ctrl+Z** twice to undo.
+  - **Make screenplay** (top of the Branches panel) turns a dialogue without choices or conditions back into screenplay paragraphs on the page. Press **Ctrl+Z** to undo.
   - Word and PDF exports keep the screenplay layout.
+- **Cutscene**: **+ Cutscene** (**Ctrl+Shift+E**) starts a cutscene where the cursor is. Type its name, press **Enter** and write the lines in order. Besides the screenplay elements there are **Camera**, **Movement**, **Effect**, **Sound** and **Wait** lines. While the cursor is in a cutscene, the line types and their keys are shown at the bottom; clicking one or pressing **Tab** changes the type of the line. **Enter** on an empty action line leaves the cutscene.
+  - **2D templates**: the **+ Cutscene** menu has ready-made scenes: encounter, entering a new place, finding an item, boss entrance, flashback, farewell. The lines come with your characters and you can change anything.
+  - On an empty line the bar at the bottom suggests ready phrases for 2D (camera follow and pan, walking by steps, fades, an exclamation mark above a character). Clicking one writes it on the line.
+  - Cutscenes are listed in Contents and go to Word and PDF with their labels.
+  - **Make dialogue** turns the cutscene into a dialogue with the same name. If the game's settings define the `yuru`, `bak`, `goster`, `gizle` and `bekle` commands as in the [example settings file](ornekler/ornek-ayar.json), lines such as "Ada walks 3 steps right", "Ada faces Kuzgun", "Ada appears", "Ada disappears" and durations become commands, for example `$> yuru("ada", "sag", 3)`. The remaining camera, movement, effect and sound lines become note lines that the game does not show.
 
 ### Branching dialogue
 
@@ -305,12 +318,15 @@ All of them can be changed in **⚙ Settings → Shortcuts**: click a shortcut, 
 | New node on empty space | Double click |
 | Screenplay: Scene, Action, Character, Parenthetical, Dialogue, Transition | Ctrl + 1 … Ctrl + 6 |
 | Back to normal text | Ctrl + 7 |
+| Add cutscene | Ctrl + Shift + E |
+| Cutscene: Camera, Movement, Effect | Ctrl + 8, Ctrl + Shift + H, Ctrl + Shift + U |
+| Cutscene: Sound, Wait | Ctrl + 9, Ctrl + Shift + B |
 
 A plain left click is reserved for selecting and panning; hold Shift and drag to move a node.
 
 ### Updates
 
-Wordbough checks for new versions on its own and downloads them in the background; when one is ready, an **Update** button appears in the top bar. Pressing it saves your document and restarts the app to update (if you don't, it installs the next time you close the app). You can turn this off or press **Check now** in **⚙ Settings → Updates**. This is the only time the app goes online ([PRIVACY.md](PRIVACY.md)).
+Wordbough checks for new versions on its own and downloads them in the background; when one is ready, a notification appears at the bottom right. Pressing **Update** saves your document, installs the new version and reopens the app. If the app is installed in Program Files, Windows asks for permission. **Not now** hides the notification until you reopen the app; the **Update** button stays in the top bar. If the app is installed only for your user, the update is also installed when you close it. You can turn this off or press **Check now** in **⚙ Settings → Updates**. This is the only time the app goes online ([PRIVACY.md](PRIVACY.md)).
 
 ### Game dialogue: settings, commands, portraits
 

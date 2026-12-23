@@ -63,7 +63,7 @@ async function main() {
 	const electron = require("electron");
 	const port = 9800 + Math.floor(Math.random() * 150);
 	const uyg = spawn(electron, [KOK, `--remote-debugging-port=${port}`], {
-		env: Object.assign({}, process.env, { WORDBOUGH_VERI: VERI, WORDBOUGH_YEDEKLER: [Y1, Y2].join(path.delimiter), WORDBOUGH_TEST_KLASORU: DIS, WORDBOUGH_DIL: "tr" }),
+		env: Object.assign({ WORDBOUGH_GIZLI: "1" }, process.env, { WORDBOUGH_VERI: VERI, WORDBOUGH_YEDEKLER: [Y1, Y2].join(path.delimiter), WORDBOUGH_TEST_KLASORU: DIS, WORDBOUGH_DIL: "tr" }),
 		stdio: "ignore",
 	});
 	let c, hata = 0;
@@ -73,6 +73,7 @@ async function main() {
 		c = await cdp(port);
 		const { gonder } = c;
 		await gonder("Runtime.enable");
+		await gonder("Emulation.setFocusEmulationEnabled", { enabled: true }); // pencere gizliyken de odak varmış gibi
 		await gonder("Emulation.setDeviceMetricsOverride", { width: 1500, height: 940, deviceScaleFactor: 1, mobile: false });
 		const js = async (ifade) => {
 			const r = await gonder("Runtime.evaluate", { expression: ifade, awaitPromise: true, returnByValue: true });

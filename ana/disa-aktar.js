@@ -73,6 +73,7 @@ function senaryoBicimi(sn) {
 	const once = 240;
 	switch (sn) {
 		case "sahne": return { spacing: { before: 360, after: 120 }, keepNext: true };
+		case "cutscene": return { spacing: { before: 360, after: 120 }, keepNext: true, border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: "1C2333", space: 4 } } };
 		case "karakter": return { indent: { left: 3400 }, spacing: { before: once, after: 0 }, keepNext: true };
 		case "parantez": return { indent: { left: 2600, right: 2200 }, spacing: { before: 0, after: 0 }, keepNext: true };
 		case "diyalog": return { indent: { left: 1800, right: 1600 }, spacing: { before: 0, after: 0 } };
@@ -93,7 +94,7 @@ async function docxYap(bloklar, ayarlar = {}) {
 		if (b.tur === "ul") ozellik.bullet = { level: Math.min(b.seviye || 0, 8) };
 		if (b.tur === "ol") ozellik.numbering = { reference: "numarali", level: Math.min(b.seviye || 0, 8) };
 		if (b.tur === "alinti") Object.assign(ozellik, { indent: { left: 567 }, border: { left: { style: BorderStyle.SINGLE, size: 12, color: "B8BED0", space: 8 } } });
-		if (b.tur === "senaryo") Object.assign(ozellik, senaryoBicimi(b.sn), { children: (b.parcalar || []).map((p) => kosu(p, { font: SENARYO_FONT, size: 24, bold: b.sn === "sahne" || !!p.kalin || undefined })) });
+		if (b.tur === "senaryo") Object.assign(ozellik, senaryoBicimi(b.sn), { children: (b.parcalar || []).map((p) => kosu(p, { font: SENARYO_FONT, size: 24, bold: b.sn === "sahne" || b.sn === "cutscene" || !!p.kalin || undefined })) });
 		if (b.tur === "ayrac") Object.assign(ozellik, { children: [new TextRun({ text: "* * *" })], alignment: AlignmentType.CENTER });
 		cocuklar.push(new Paragraph(ozellik));
 	}
