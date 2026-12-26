@@ -46,6 +46,7 @@
 		{ id: "dugum-cogalt", ad: "Düğümü çoğalt", tur: "tik", hedef: "dugum", varsayilan: "Ctrl+Sol" },
 		{ id: "dugumden-dene", ad: "Düğümden dene", tur: "tik", hedef: "dugum", varsayilan: "Ctrl+Sağ" },
 		{ id: "bosluk-yeni", ad: "Boşlukta yeni düğüm", tur: "tik", hedef: "bosluk", varsayilan: "Çift Sol" },
+		{ id: "dugum-menu", ad: "Boşlukta türünü seçerek yeni düğüm", tur: "tik", hedef: "bosluk", varsayilan: "Çift Sağ" },
 	];
 	const DUGMELER = { 0: "Sol", 1: "Orta", 2: "Sağ" };
 	const DEGISTIRICILER = ["Control", "Shift", "Alt", "Meta", "AltGraph", "CapsLock"];

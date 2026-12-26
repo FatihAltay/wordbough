@@ -170,7 +170,7 @@
 			const kim = (x) => el("b", null, (x.a || (x.s ? t("(seçenek)") : t("(anlatıcı)"))) + ": ");
 			const grup = (ad, l, yaz) => (l.length ? [el("h3", null, ad + " (" + l.length + ")"), ...l.map((x) => el("div", { class: "aktarim-farki" }, el("span", { class: "kucuk" }, x.d), el("div", null, kim(x), ...[yaz(x)].flat())))] : []);
 			pencere(t("Son aktarımdan beri"), el("div", { class: "kontrol-liste" },
-				...grup(t("Değişen"), f.degisen, (x) => [el("del", null, x.once), " → " + x.m, x.k && !x.s ? el("span", { class: "rozet-duz" }, t("ses kaydı varsa yenilenmeli")) : ""]),
+				...grup(t("Yazısı değişen"), f.degisen, (x) => [el("del", null, x.once), " → " + x.m, x.k && !x.s ? el("span", { class: "rozet-duz" }, t("ses kaydı varsa yenilenmeli")) : ""]),
 				...grup(t("Yeni"), f.yeni, (x) => x.m), ...grup(t("Silinen"), f.silinen, (x) => el("del", null, x.m)),
 				f.degisen.length + f.yeni.length + f.silinen.length ? "" : el("p", null, t("Hiçbir satır değişmedi."))));
 		}

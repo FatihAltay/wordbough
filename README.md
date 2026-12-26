@@ -90,7 +90,7 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 13. **Dene**'de üstten hangi girişten başlanacağı seçilir; konuşma bitince **Sonra: ▶ …** düğmeleri olaylar hatırlanarak başka bir girişten devam eder. **Değişkenler** kutusunda olaylar düz adlarıyla görünür.
 14. **Hızlı yazma:** cümlede **Enter** alta yeni cümle açar. Cevabın yanındaki **Devamını yaz** (ya da altındaki noktaya tıklamak) bağlı yeni düğümü açar.
 15. **Bölmek:** satırın üstüne gelince çıkan **Böl**, oradan sonrasını yeni bir diyalog kutusuna taşır. İlk kutunun sonunda "Devamı: Diyalog 2" yazar; araya yazı ya da cutscene yazılır, yeni kutu istenen yere sürüklenir. **Sonra** satırındaki **Birleştir** iki kutuyu yeniden bir yapar. **↶** bölmeyi tek adımda geri alır. **Sonra** listesinden başka bir diyaloğa da geçilebilir.
-16. **1×** (seçenekte): oyuncu seçince o cevap bir daha çıkmaz. **⚄** (cümlede): art arda gelen ⚄ cümlelerinden her seferinde biri söylenir. **+ Ortak parça**: birçok yerden çağrılan bir parçaya gider, bitince kaldığı yere döner.
+16. **1×** (seçenekte): oyuncu seçince o cevap bir daha çıkmaz. **Rastgele** (cümlede): altına başka cümleler de yazılır, oyun her seferinde bunlardan birini rastgele söyler. Aynı kişiyle ikinci kez konuşunca aynı sözü duymamak için kullanılır. **+ Ortak parça**: birçok yerden çağrılan bir parçaya gider, bitince kaldığı yere döner.
 17. **Dene**'de **↶ Geri** son seçimi geri alır.
 
 ## Okumak ve kontrol etmek
@@ -127,6 +127,7 @@ Hepsi **⚙ Ayarlar → Kısayollar**'dan değiştirilebilir: atamaya tıkla, ye
 | Düğümü çoğalt | Ctrl + sol tık |
 | Düğümden dene | Ctrl + sağ tık |
 | Boşlukta yeni düğüm | Çift tık |
+| Boşlukta türünü seçerek yeni düğüm (konuşma, seçenekli, koşullu, olay, rastgele cümle, giriş…) | Sağ çift tık |
 | Senaryo: Sahne, Eylem, Karakter, Parantez, Diyalog, Geçiş | Ctrl + 1 … Ctrl + 6 |
 | Normal yazıya dön | Ctrl + 7 |
 | Cutscene ekle | Ctrl + Shift + E |
@@ -313,7 +314,7 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 13. In **Play**, choose the entry to start from at the top; when a conversation ends, **Then: ▶ …** continues from another entry, keeping the events. The **Variables** box shows events by their plain names.
 14. **Fast writing:** **Enter** in a line opens a new line below. **Continue** next to an answer (or clicking the dot under it) opens a new linked node.
 15. **Splitting:** hover a line and press **Split** to move everything from there on into a new dialogue box. The first box ends with "Continues in: Dialogue 2"; you can write text or a cutscene in between and drag the new box elsewhere. **Merge** in the **Then** row puts the two boxes back together. **↶** undoes the split in one step. The **Then** list can also jump to another dialogue.
-16. **1×** (on a choice): the answer does not appear again after it is picked. **⚄** (on a line): one of the ⚄ lines in a row is said each time. **+ Shared part**: goes to a part used from many places and comes back when it ends.
+16. **1×** (on a choice): the answer does not appear again after it is picked. **Random** (on a line): write other lines below it, and the game says one of them at random each time, so talking to someone again does not repeat the same words. **+ Shared part**: goes to a part used from many places and comes back when it ends.
 17. In **Play**, **↶ Back** undoes the last choice.
 
 ### Reading and checking
@@ -350,6 +351,7 @@ All of them can be changed in **⚙ Settings → Shortcuts**: click a shortcut, 
 | Duplicate node | Ctrl + left click |
 | Play from node | Ctrl + right click |
 | New node on empty space | Double click |
+| New node on empty space, choosing its type (speech, choices, condition, event, random line, entry…) | Double right-click |
 | Screenplay: Scene, Action, Character, Parenthetical, Dialogue, Transition | Ctrl + 1 … Ctrl + 6 |
 | Back to normal text | Ctrl + 7 |
 | Add cutscene | Ctrl + Shift + E |

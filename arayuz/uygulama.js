@@ -547,10 +547,11 @@
 		if (!satirlar.length) fig.append(el("div", { class: "dal-satir t-bilgi", style: "--d:0" }, t("Boş diyalog")));
 		const etiketler = window.DugumEtiketleri.hepsi(okunan), gosterilen = new Set();
 		for (const s of satirlar) {
-			const d = el("div", { class: "dal-satir t-" + s.tur + (s.rast ? " rast" : ""), style: `--d:${s.derinlik}`, "data-dugum": s.dugum || "", "data-capraz": s.capraz || null, title: s.capraz ? t("Devamını aç") : s.rast ? t("Rastgele: art arda gelenlerden biri söylenir") : null });
+			const d = el("div", { class: "dal-satir t-" + s.tur + (s.rast ? " rast" : ""), style: `--d:${s.derinlik}`, "data-dugum": s.dugum || "", "data-capraz": s.capraz || null, title: s.capraz ? t("Devamını aç") : s.rast ? t("Rastgele cümle: oyun her seferinde bunlardan birini rastgele söyler") : null });
 			for (let k = 0; k < s.derinlik; k++) d.append(el("span", { class: "iplik", style: `left:${k * 22 + 7}px;background:${IPLIK[k % IPLIK.length]}` }));
 			if (s.tur === "konusma") d.append(el("b", null, s.karakter + ": "), s.metin);
 			else d.append(s.metin);
+			if (s.rast) d.append(el("small", { class: "degisen-isaret" }, " " + t("(rastgele)")));
 			// Düğümün etiketi ve notu, o düğümün kâğıttaki ilk satırında
 			const et = s.dugum && !gosterilen.has(s.dugum) && etiketler.get(s.dugum);
 			if (et) {
