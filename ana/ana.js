@@ -257,6 +257,12 @@ const METIN_TURLERI = {
 	csv: { ad: "CSV", uzantilar: ["csv"] },
 	ink: { ad: "Ink", uzantilar: ["ink"] },
 	yarn: { ad: "Yarn Spinner", uzantilar: ["yarn"] },
+	txt: { ad: "TXT", uzantilar: ["txt"] },
+	html: { ad: "HTML", uzantilar: ["html"] },
+};
+const metinCoz = (bayt) => {
+	// Türkçe Excel CSV'yi çoğu zaman Windows-1254 ile kaydeder
+	try { return new TextDecoder("utf-8", { fatal: true }).decode(bayt); } catch (_) { return new TextDecoder("windows-1254").decode(bayt); }
 };
 ele("metin-kaydet", async (onerilenAd, metin, tur) => {
 	const tr = METIN_TURLERI[tur];
@@ -272,9 +278,41 @@ ele("metin-ac", async (tur) => {
 	if (!tr) throw new Error(t("Bu dosya türü desteklenmiyor."));
 	const r = await acPenceresi({ title: t("Aç"), filters: [{ name: tr.ad, extensions: tr.uzantilar }], properties: ["openFile"] }, "ceviri." + tr.uzantilar[0]);
 	if (r.canceled) return null;
-	const bayt = fs.readFileSync(r.filePaths[0]);
-	// Türkçe Excel CSV'yi çoğu zaman Windows-1254 ile kaydeder
-	try { return new TextDecoder("utf-8", { fatal: true }).decode(bayt); } catch (_) { return new TextDecoder("windows-1254").decode(bayt); }
+	return metinCoz(fs.readFileSync(r.filePaths[0]));
+});
+// Var olan çeviri tablosunu yerinde güncelleme: yalnız az önce seçilen dosyaya geri yazılabilir
+let guncellenenTablo = null;
+ele("tablo-ac", async () => {
+	const r = await acPenceresi({ title: t("Güncellenecek çeviri tablosunu seç"), filters: [{ name: "CSV", extensions: ["csv"] }], properties: ["openFile"] }, "ceviri.csv");
+	if (r.canceled) return null;
+	guncellenenTablo = r.filePaths[0];
+	return metinCoz(fs.readFileSync(guncellenenTablo));
+});
+ele("tablo-yaz", (metin) => {
+	if (!guncellenenTablo || typeof metin !== "string") throw new Error(t("Önce bir tablo seç."));
+	guvenliYaz(guncellenenTablo, metin);
+	return guncellenenTablo;
+});
+// Tek dosyalık oynanabilir hikâye: motor, okuyucu ve veri tek HTML'de
+ele("oyun-html", (veri) => {
+	const kok = path.join(__dirname, "..");
+	const oku = (d) => fs.readFileSync(path.join(kok, d), "utf8").replace(/<\/(script|style)/gi, "<\\/$1");
+	const betikler = ["ortak/cekirdek.js", "ortak/bicimler/dialogue.js", "ortak/oynatici.js", "arayuz/ses.js", "arayuz/okuyucu.js"].map((d) => "<script>\n" + oku(d) + "\n</script>").join("\n");
+	const json = JSON.stringify(veri).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+	const kac = (m) => String(m).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+	return `<!DOCTYPE html>
+<html lang="${kac(veri.dil)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${kac(veri.baslik)}</title>
+<style>html, body { margin: 0; height: 100%; } #hikaye { height: 100dvh; }\n${oku("arayuz/okuyucu.css")}</style></head>
+<body><main id="hikaye"></main>
+${betikler}
+<script>
+const V = ${json};
+const t = (m, d) => String(V.yazilar[m] || m).replace(/\\{(\\w+)\\}/g, (x, k) => (d && k in d ? d[k] : x));
+Seslendir.dil = V.dil; Seslendir.t = t;
+Okuyucu.kur(document.querySelector("#hikaye"), { t, motor: Oynatici.kur({ bolumler: V.bolumler, ayar: V.ayar, akis: V.akis }),
+	portre: async (k, i) => V.portreler[DiyalogCekirdek.dosyaAdi(k) + "_" + (i || "normal")] || V.portreler[DiyalogCekirdek.dosyaAdi(k) + "_normal"] || null });
+</script></body></html>
+`;
 });
 ele("seslendirme-word", async (ad, gruplar, yazilar) => {
 	const dosya = dosyaAdiTemizle(ad) + " - " + t("Seslendirme") + ".docx";
@@ -386,6 +424,17 @@ ele("baglanti-dosyasi-ac", async () => {
 	if (r.canceled) return null;
 	return { dosya: r.filePaths[0], metin: fs.readFileSync(r.filePaths[0], "utf8") };
 });
+
+// Bütün diyalogları bağlamak için oyun klasörü
+ele("oyun-klasoru-sec", async () => {
+	const testKlasoru = testYolu("oyun-diyaloglari");
+	if (testKlasoru) { fs.mkdirSync(testKlasoru, { recursive: true }); return testKlasoru; }
+	const r = await dialog.showOpenDialog(pencere, { title: t("Diyalogların duracağı oyun klasörünü seç"), properties: ["openDirectory", "createDirectory"] });
+	return r.canceled ? null : r.filePaths[0];
+});
+ele("yol-birlestir", (klasor, ad) => path.join(klasor, dosyaAdiTemizle(ad)));
+ele("klasor-var", (k) => !!k && fs.existsSync(k));
+ele("proje-yolu", (dosya) => require("./oyun-projesi.js").projeYolu(dosya));
 
 ele("baglanti-oku", (dosya) => (fs.existsSync(dosya) ? fs.readFileSync(dosya, "utf8") : null));
 

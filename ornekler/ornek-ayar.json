@@ -4,6 +4,8 @@
 	"ifadeler": ["normal", "mutlu", "uzgun", "sasirmis", "kizgin", "korkmus"],
 	"yonler": ["asagi", "yukari", "sol", "sag"],
 	"degisken_oneki": "hikaye",
+	"en_uzun": 120,
+	"cutscene_komutlari": ["ses: Müzik: {ad} = muzik({ad})", "ses: Kapı sesi = ses(\"kapi\")"],
 	"portre_klasoru": "portreler",
 	"komutlar": [
 		{ "ad": "yuru", "etiket": "Yürü", "aciklama": "Karakter o yöne yürür",

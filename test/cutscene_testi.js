@@ -92,9 +92,9 @@ async function main() {
 
 		// 1) + Cutscene, ad, satırlar
 		await tikla("#btn-cutscene"); await bekle(200);
-		kontrol(await js(`document.querySelectorAll("#cutscene-menu button").length`) === 7, "+ Cutscene menüsünde Boş ve 6 şablon var");
+		kontrol(await js(`document.querySelectorAll("#cutscene-menu button").length`) === 8, "+ Cutscene menüsünde not, satır satır ve 6 şablon var");
 		await foto("cutscene_0_menu.png");
-		await tikla("#cutscene-menu button"); await bekle(300);
+		await tikla("#cutscene-menu button:nth-of-type(2)"); await bekle(300);
 		kontrol(await js(`document.querySelectorAll("#cutscene-cubugu button").length === 11 && !document.querySelector("#cutscene-cubugu").hidden`), "+ Cutscene basınca çubuk çıktı");
 		await yaz("Köprü");
 		await ENTER();

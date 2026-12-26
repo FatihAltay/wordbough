@@ -13,7 +13,7 @@ const kanallar = [
 	"word-kaydet", "pdf-kaydet", "dosyayi-goster", "word-ac",
 	"farkli-kaydet", "dis-yaz", "dis-durum", "dis-bilindi", "dis-izle", "hikaye-ac", "baslangic-dosyasi", "portre-oku", "ayar-dosyasi-ac", "dil-ayarla", "guncelleme-durumu", "guncelleme-denetle", "guncelleme-otomatik", "guncelleme-kur",
 	"baglanti-dosyasi-sec", "baglanti-dosyasi-ac", "baglanti-oku", "baglanti-yaz", "baglanti-izle",
-	"metin-kaydet", "metin-ac", "seslendirme-word", "geri-bildirim", "sistem-bilgisi",
+	"metin-kaydet", "metin-ac", "tablo-ac", "tablo-yaz", "oyun-html", "oyun-klasoru-sec", "yol-birlestir", "klasor-var", "proje-yolu", "seslendirme-word", "geri-bildirim", "sistem-bilgisi",
 ];
 
 const masa = {};

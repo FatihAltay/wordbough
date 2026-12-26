@@ -45,7 +45,7 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 - Asıl kopya silinir ya da bozulursa, belge açılınca **en yeni sağlam yedekten kendiliğinden** geri gelir.
 - Uygulamayı silip yeniden kursan bile ilk açılışta eski yedekleri bulur ve belgeleri geri getirir.
 - **Elle geri getirmek:** yedek klasöründeki `.wordbough` dosyasını kopyalayıp uygulamanın klasörüne ya da başka bir yedek klasörüne yapıştır. Ya da çift tıkla.
-- Yedek klasörlerindeki `eski` klasöründe her belgenin **son 10 kaydı** tarihleriyle durur (⚙ **Ayarlar → Eski sürümler**). Silinen belgeler `cop` klasörüne taşınır.
+- Yedek klasörlerindeki `eski` klasöründe her belgenin eski sürümleri tarihleriyle durur: **son 10 kayıt**, son bir gün için saatte bir, son bir ay için günde bir (⚙ **Ayarlar → Eski sürümler**). Silinen belgeler `cop` klasörüne taşınır.
 - Eski bir sürüme tıklayınca **şimdiki hâliyle yan yana** gösterilir; değişen paragraflar, diyalog satırları ve sözcükler işaretlidir. Oradan **Ayrı belge olarak aç** ya da **Bu sürüme dön** (şimdiki hâl önce *"… (dönmeden önce)"* adıyla ayrı bir belge olarak saklanır).
 
 ## Yazmak
@@ -69,6 +69,7 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 - **Cutscene**: **+ Cutscene** (**Ctrl+Shift+E**) imlecin olduğu yere bir ara sahne açar. Adını yaz, **Enter**'a bas, satırları sırayla yaz. Senaryo öğelerine ek olarak **Kamera**, **Hareket**, **Efekt**, **Ses** ve **Bekle** satırları vardır. İmleç cutscene'deyken altta satır türleri ve tuşları görünür; birine tıklamak ya da **Tab** satırın türünü değiştirir. Boş eylem satırında **Enter** cutscene'den çıkar.
   - **2D şablonlar**: **+ Cutscene** menüsünde hazır sahneler var: karşılaşma, yeni yere giriş, eşya bulma, büyük düşman girişi, geçmişe dönüş, ayrılık. Satırlar senin karakterlerinle gelir, istediğini değiştirirsin.
   - Boş bir satırda alttaki çubuk 2D için hazır ifadeler önerir (kamera takibi ve kaydırma, adım adım yürüme, ekran kararması, baş üstünde ünlem gibi). Tıklayınca satıra yazılır.
+  - **Not olarak yaz** (+ Cutscene menüsünde ilk sırada): satır türü seçmeden düz yazılır, **Enter** yeni satır açar, boş satırda **Enter** nottan çıkar. Yazılmış paragraflar seçiliyken basılırsa onlar nota döner. Alttaki **Satırlara ayır** notu kamera, hareket, ses, bekleme ve konuşma satırlarına kendiliğinden böler; **Ctrl+Z** geri alır.
   - Cutscene'ler İçindekiler'de listelenir, Word ve PDF'e etiketleriyle gider.
   - **Diyaloğa çevir** cutscene'i kendi adıyla bir diyalog yapar. Oyunun ayarlarında `yuru`, `bak`, `goster`, `gizle` ve `bekle` komutları [örnek ayar dosyasındaki](ornekler/ornek-ayar.json) gibi tanımlıysa "Ada sağa 3 adım yürür", "Ada Kuzgun'a döner", "Ada görünür", "Ada kaybolur" ve süre satırları doğrudan komut olur, örneğin `$> yuru("ada", "sag", 3)`. Kalan kamera, hareket, efekt ve ses satırları oyunda görünmeyen not satırları olur.
 
@@ -80,13 +81,25 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 4. **Bağlamak:** çıkışın altındaki **● noktayı** sürükle: bir düğüme bırak → bağlanır; boşluğa bırak → yeni düğüm açılır. Birden fazla çıkışı aynı düğüme bağlarsan yollar orada buluşur.
 5. Çıkışın üstüne gelince **■** konuşmayı orada bitirir, **×** çıkışı siler.
 6. **▶ Dene** konuşmayı **Oyun** (koyu kutu, isim, portre) ya da **Sohbet** olarak oynatır. Altındaki **Değişkenler** kutusu hikâye değişkenlerinin o anki değerini gösterir; değeri elle değiştirip öbür dalı deneyebilirsin. Tutmayan koşullar ve seçenekler soluk görünür.
-7. **Uyarılar** (en altta): olmayan bir düğüme bağlantı, bilinmeyen karakter, anlatıcı satırında `: ` gibi sorunlar; tıklayınca satıra gider.
+7. **Uyarılar** (en altta): olmayan bir düğüme bağlantı, yanlış yazılmış gibi duran karakter adı, uzun cümle, tekrar eden çeviri kimliği, anlatıcı satırında `: ` gibi sorunlar; tıklayınca satıra gider.
 8. **Etiket ve not:** her düğüme *taslak*, *gözden geçir*, *bitti*, *sorun* gibi renkli bir etiket ve bir not eklenebilir. Panelde ve kâğıtta görünür; dosyada başlığın altında yorum satırı olarak durur (`# @etiket: taslak`), oyun bunları okumaz.
 9. **Giriş:** oyun bir konuşmayı aynı dosyanın farklı başlıklarından başlatabilir (bir karakterle konuşunca, bir kapıdan girince). Düğümün altındaki **Giriş** kutusuna ne olunca başladığını yaz, örneğin "Kuzgunla konuşunca". Düğümde mavi bir rozet çıkar, dal ağacı girişlerden başlar, giriş düğümleri "ulaşılamıyor" uyarısı vermez. Dosyada `# @giris: Kuzgunla konuşunca` olarak durur.
 10. **Olay:** oyunun hatırladığı bir şey. **+ Olay** ile düz Türkçe yazılır ("Kuzgun sırrı anlattı") ve *oldu / olmadı* seçilir. Dosyada oyunun okuyabildiği bir değişken olur (`$> hikaye.kuzgun_sirri_anlatti = true`); düz adı dosyanın başında bir yorum satırında durur.
 11. **Koşul:** **Eğer** satırında olay listeden seçilir, *olduysa / olmadıysa* denir; **+** ile başka bir olay *ve / veya* ile eklenir. Elle yazmak için **Yazıyla**. Böylece "konuşma biter, oyuncu dünyada bir şey yapar, sonraki konuşma başka yerden başlar" kurulur: giriş düğümünün başına "Eğer … olduysa → şuraya" koyulur.
 12. **Düz cümleyle yazılmış koşul** (örneğin `if kuzgunla konuşmaya giderse`) oyunda diyalog dosyasının açılmamasına yol açar; uyarılarda hata olarak çıkar ve **Olaya çevir** ile cümle bir olayın adı olur. Türkçe harfli değişken adları (oyun bunları okuyamaz) **Adları düzelt** ile çevrilir.
 13. **Dene**'de üstten hangi girişten başlanacağı seçilir; konuşma bitince **Sonra: ▶ …** düğmeleri olaylar hatırlanarak başka bir girişten devam eder. **Değişkenler** kutusunda olaylar düz adlarıyla görünür.
+14. **Hızlı yazma:** cümlede **Enter** alta yeni cümle açar. Cevabın yanındaki **Devamını yaz** (ya da altındaki noktaya tıklamak) bağlı yeni düğümü açar.
+15. **Bölmek:** satırın üstüne gelince çıkan **Böl**, oradan sonrasını yeni bir diyalog kutusuna taşır. İlk kutunun sonunda "Devamı: Diyalog 2" yazar; araya yazı ya da cutscene yazılır, yeni kutu istenen yere sürüklenir. **Sonra** satırındaki **Birleştir** iki kutuyu yeniden bir yapar. **↶** bölmeyi tek adımda geri alır. **Sonra** listesinden başka bir diyaloğa da geçilebilir.
+16. **1×** (seçenekte): oyuncu seçince o cevap bir daha çıkmaz. **⚄** (cümlede): art arda gelen ⚄ cümlelerinden her seferinde biri söylenir. **+ Ortak parça**: birçok yerden çağrılan bir parçaya gider, bitince kaldığı yere döner.
+17. **Dene**'de **↶ Geri** son seçimi geri alır, **Sesli** cümleleri Windows'ta kurulu sesle okur (o dilde ses kurulu olmalı).
+
+## Okumak ve kontrol etmek
+
+- **▶ Baştan oku** (üst çubuk): yazıyı, cutscene'leri ve diyalogları oyuncu gibi sırayla gösterir. **Boşluk** ilerletir, **1–9** seçenek seçer, **Geri** son seçime döner, **Esc** kapatır. **Shift** ile tıklanırsa imlecin olduğu yerden başlar.
+- **Kontrol** (İçindekiler'in yanında): bütün diyaloglardaki sorunları tek listede gösterir, eksik yüz resimlerini bulur ve diyalogları rastgele seçimlerle binlerce kez oynayıp hiç görülmeyen ya da takılan yerleri listeler. Tıklayınca oraya gider.
+- **İstatistik**: tahmini süre, kelime sayıları, karakter başına cümleler.
+- Sol üstteki **Ara** belge adlarıyla birlikte bütün belgelerdeki cümleleri de bulur.
+- **İçindekiler**'de bir başlık, sahne ya da cutscene sürüklenince altındakilerle birlikte taşınır. Hemen ardından **Ctrl+Z** geri koyar.
 
 ## Birlikte yazmak
 
@@ -133,6 +146,8 @@ Paneldeki **Ayarlar** her belgenin kendi ayarıdır:
 - **Karakterler**, **İfadeler**, **Değişken öneki** (`hikaye` → `hikaye.kapi_acildi`).
 - **Portreler**: portre klasörü. Dosya adları `karakter_ifade.png`, **96×96 piksel**, şeffaf arka plan (ör. `kuzgun_mutlu.png`; Türkçe harfsiz, küçük harfle). İfadenin resmi yoksa `karakter_normal.png`, o da yoksa renkli bir yer tutucu.
 - **Ayar dosyasından al…**: oyununun ayar dosyasından karakterleri, ifadeleri, portre klasörünü ve **komutları** alır. Biçimi için [`ornekler/ornek-ayar.json`](ornekler/ornek-ayar.json)'a bak.
+- **Cutscene komutları**: "efekt: Ekran titrer = titre()" ya da "kamera: Yakın: {kim} = kamera_yakin({kim})" gibi satırlar cutscene cümlelerini oyunun komutlarına bağlar; **Diyaloğa çevir** bunları komut olarak yazar.
+- **En uzun cümle**: konuşma balonuna sığan harf sayısı; daha uzun cümleler uyarı verir.
 
 Satırlarda **+ Değişken** (oyun bir şeyi hatırlasın) ve **+ Komut** (ayar dosyasındaki komutlar; her bilgi için uygun kutu çıkar) vardır.
 
@@ -140,6 +155,8 @@ Satırlarda **+ Değişken** (oyun bir şeyi hatırlasın) ve **+ Komut** (ayar 
 
 - **Bağla → .dialogue dosyasına bağla…**: projede bir `.dialogue` dosyası seç ya da yeni bir ad yaz. Burada değiştirdiğin her şey o dosyaya yazılır; dosya başka bir programda değişirse yeni hâli buraya gelir.
 - **Bağla → .dialogue dosyası al…**: bir `.dialogue` dosyasını belgeye diyalog olarak ekler ve bağlar.
+- **Oyuna aktar → Bütün diyalogları klasöre bağla…**: her diyalog seçilen klasörde kendi dosyasına bağlanır, yeni diyaloglar da kendiliğinden eklenir. Diyaloglar birbirine geçiyorsa gereken `import` satırları yazılır.
+- Bağlı dosya uygulama kapalıyken değişmişse belge açılınca yeni hâli alınır; iki taraf da değiştiyse hangisinin kalacağı sorulur.
 - Her düğüm dosyada bir başlıktır (`~ dugum_adi`); oyundaki karakterin konuşma başlığına başlangıç düğümünün adı yazılır.
 
 | Desteklenen biçim | Uzantı |
@@ -153,9 +170,13 @@ Satırlarda **+ Değişken** (oyun bir şeyi hatırlasın) ve **+ Komut** (ayar 
 - **Satırlara çeviri kimliği ver**: her cümleye ve seçeneğe Dialogue Manager'ın `[ID:…]` anahtarını ekler. Kimlik sonradan değişmez; yazı değişse de çevirisi kaybolmaz. Kâğıtta ve önizlemede görünmez.
 - **Çeviri tablosu (CSV)**: Godot'nun doğrudan içe aktardığı `keys,tr,en,…` tablosu (BOM'suz UTF-8). `_karakter`, `_diyalog`, `_dugum` sütunları çevirmene yardım eder (Godot `_` ile başlayan sütunları atlar).
   Godot'da **Proje Ayarları → Yerelleştirme → Locale → Fallback**'i yazıldığı dile ayarla; yoksa henüz çevrilmemiş satırlarda oyuncu yazı yerine kimliği görür.
+- **Tabloyu güncelle (CSV)**: var olan tablodaki çeviriler kalır; yeni satırlar eklenir, `_durum` sütununda yeni ve yazısı değişen satırlar yazar.
 - **Çeviriyi geri al (CSV)**: tablodaki bir dilin sütununu belgeye yazar; kimlikler, koşullar ve bağlantılar korunur.
 - **Seslendirme senaryosu (Word)** ve **listesi (CSV)**: her karakterin replikleri ayrı, numaralı, ifadesi ve ses dosyasının adıyla (`karakter_kimlik.ogg`).
 - **Ink (.ink)** ve **Yarn Spinner (.yarn)**: seçenekler, koşullar, değişkenler ve komutlar çevrilir; çevrilemeyen satırlar dosyada yorum olarak kalır.
+- **Geliştirici özeti (TXT)**: konuşmaların başladığı yerler, oyunun ayarlaması gereken olaylar, kullanılan komutlar, karakterler ve ifadeleri.
+- **Oynanabilir hikâye (HTML)**: bütün belge tarayıcıda açılan tek dosya olur; kurulum ve internet gerekmez.
+- **Neler değişti?**: son aktarımdan beri yeni, değişen ve silinen cümleler.
 
 Uyarılar listesi ayrıca başlangıçtan **hiçbir yolla varılamayan düğümleri** ve okunup **hiç atanmayan değişkenleri** gösterir.
 
@@ -247,7 +268,7 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 - If the main copy is deleted or damaged, opening the document brings it back **from the newest intact backup automatically**.
 - Even if you uninstall and reinstall the app, the first launch finds the old backups and brings your documents back.
 - **Restoring by hand:** copy the `.wordbough` file from a backup folder and paste it into the app folder or another backup folder. Or just double-click it.
-- The `eski` (earlier) folder inside each backup folder keeps the **last 10 saves** of every document with their dates (⚙ **Settings → Earlier versions**). Deleted documents are moved to the `cop` (trash) folder.
+- The `eski` (earlier) folder inside each backup folder keeps earlier versions of every document with their dates: the **last 10 saves**, one per hour for the last day and one per day for the last month (⚙ **Settings → Earlier versions**). Deleted documents are moved to the `cop` (trash) folder.
 - Clicking an earlier version shows it **side by side with the current state**, with changed paragraphs, dialogue lines and words marked. From there: **Open as a separate document** or **Go back to this version** (the current state is first kept as a separate document named *"… (before going back)"*).
 
 ### Writing
@@ -271,6 +292,7 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 - **Cutscene**: **+ Cutscene** (**Ctrl+Shift+E**) starts a cutscene where the cursor is. Type its name, press **Enter** and write the lines in order. Besides the screenplay elements there are **Camera**, **Movement**, **Effect**, **Sound** and **Wait** lines. While the cursor is in a cutscene, the line types and their keys are shown at the bottom; clicking one or pressing **Tab** changes the type of the line. **Enter** on an empty action line leaves the cutscene.
   - **2D templates**: the **+ Cutscene** menu has ready-made scenes: encounter, entering a new place, finding an item, boss entrance, flashback, farewell. The lines come with your characters and you can change anything.
   - On an empty line the bar at the bottom suggests ready phrases for 2D (camera follow and pan, walking by steps, fades, an exclamation mark above a character). Clicking one writes it on the line.
+  - **Write as a note** (first in the + Cutscene menu): write freely without choosing line types; **Enter** opens a new line and **Enter** on an empty line leaves the note. If paragraphs are selected when you press it, they become the note. **Split into lines** at the bottom turns the note into camera, movement, sound, wait and speech lines automatically; **Ctrl+Z** undoes it.
   - Cutscenes are listed in Contents and go to Word and PDF with their labels.
   - **Make dialogue** turns the cutscene into a dialogue with the same name. If the game's settings define the `yuru`, `bak`, `goster`, `gizle` and `bekle` commands as in the [example settings file](ornekler/ornek-ayar.json), lines such as "Ada walks 3 steps right", "Ada faces Kuzgun", "Ada appears", "Ada disappears" and durations become commands, for example `$> yuru("ada", "sag", 3)`. The remaining camera, movement, effect and sound lines become note lines that the game does not show.
 
@@ -282,13 +304,25 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 4. **Connecting:** drag the **● dot** under an output: drop it on a node → connected; drop it on empty space → a new node opens. If you connect several outputs to the same node, the paths meet there.
 5. Hovering an output shows **■**, which ends the conversation there, and **×**, which deletes the output.
 6. **▶ Play** runs the conversation as **Game** (dark box, name, portrait) or **Chat**. The **Variables** box below shows the current value of each story variable; change a value by hand to try the other branch. Conditions and choices that do not hold are faded.
-7. **Warnings** (at the bottom): a connection to a node that does not exist, an unknown character, a `: ` in a narrator line and similar problems; click one to jump to the line.
+7. **Warnings** (at the bottom): a connection to a node that does not exist, a character name that looks misspelt, a long line, a repeated translation ID, a `: ` in a narrator line and similar problems; click one to jump to the line.
 8. **Tags and notes:** every node can get a colored tag such as *draft*, *review*, *done* or *problem*, and a note. They show in the panel and on the page, and are stored in the file as comment lines under the heading (`# @etiket: taslak`), which the game ignores.
 9. **Entry:** the game can start a conversation at different headings of the same file (talking to a character, walking through a door). Type what starts it in the node's **Entry** box, for example "When talking to the raven". The node gets a blue badge, the branch tree starts from entries, and entry nodes are not reported as unreachable. In the file: `# @giris: …`.
 10. **Event:** something the game remembers. **+ Event** takes a plain-language name ("The raven told the secret") and *happened / did not happen*. In the file it becomes a variable the game can read (`$> hikaye.kuzgun_sirri_anlatti = true`); its plain name is kept in a comment line at the top of the file.
 11. **Condition:** in an **If** row, pick an event and *happened / did not happen*; **+** adds another event with *and / or*. **As text** lets you type it by hand. This is how "the conversation ends, the player does something in the world, the next conversation starts elsewhere" is built: put "If … happened → go there" at the start of the entry node.
 12. **A condition written as a plain sentence** (e.g. `if goes to talk to the raven`) stops the game from opening the dialogue file; it is listed as an error and **Make an event** turns the sentence into an event name. Variable names with non-English letters (which the game cannot read) are fixed with **Fix names**.
 13. In **Play**, choose the entry to start from at the top; when a conversation ends, **Then: ▶ …** continues from another entry, keeping the events. The **Variables** box shows events by their plain names.
+14. **Fast writing:** **Enter** in a line opens a new line below. **Continue** next to an answer (or clicking the dot under it) opens a new linked node.
+15. **Splitting:** hover a line and press **Split** to move everything from there on into a new dialogue box. The first box ends with "Continues in: Dialogue 2"; you can write text or a cutscene in between and drag the new box elsewhere. **Merge** in the **Then** row puts the two boxes back together. **↶** undoes the split in one step. The **Then** list can also jump to another dialogue.
+16. **1×** (on a choice): the answer does not appear again after it is picked. **⚄** (on a line): one of the ⚄ lines in a row is said each time. **+ Shared part**: goes to a part used from many places and comes back when it ends.
+17. In **Play**, **↶ Back** undoes the last choice and **Aloud** reads the lines with a voice installed in Windows (one for that language must be installed).
+
+### Reading and checking
+
+- **▶ Read through** (top bar) shows the text, cutscenes and dialogues in order like a player. **Space** moves on, **1–9** picks a choice, **Back** returns to the last choice, **Esc** closes. **Shift**+click starts from the cursor.
+- **Check** (next to Contents) lists the problems of all dialogues in one place, finds missing face pictures, and plays the dialogues thousands of times with random choices to list lines never seen and places where the player gets stuck. Click to go there.
+- **Statistics**: estimated time, word counts, lines per character.
+- **Search** at the top left finds lines in all documents as well as document names.
+- Drag a heading, scene or cutscene in **Contents** to move it with everything under it. **Ctrl+Z** right after puts it back.
 
 ### Writing together
 
@@ -335,6 +369,8 @@ Wordbough checks for new versions on its own and downloads them in the backgroun
 - **Characters**, **Expressions**, **Variable prefix** (`hikaye` → `hikaye.gate_opened`).
 - **Portraits**: the portrait folder. File names are `character_expression.png`, **96×96 pixels**, transparent background (e.g. `raven_happy.png`; lowercase, without accented letters). If there is no image for the expression, `character_normal.png` is used, and if that is missing too, a colored placeholder.
 - **Import from settings file…**: takes the characters, expressions, portrait folder and **commands** from your game's settings file. See [`ornekler/ornek-ayar.json`](ornekler/ornek-ayar.json) for the format.
+- **Cutscene commands**: lines such as "effect: Screen shakes = shake()" or "camera: Close: {kim} = camera_close({kim})" tie cutscene sentences to game commands; converting to a dialogue writes them as commands ({kim} is a character, {n} a number).
+- **Longest line**: how many characters fit the dialogue box; longer lines give a warning.
 
 Lines also offer **+ Variable** (the game remembers something) and **+ Command** (the commands from the settings file; each value gets a suitable field).
 
@@ -342,6 +378,8 @@ Lines also offer **+ Variable** (the game remembers something) and **+ Command**
 
 - **Link → Link to a .dialogue file…**: choose a `.dialogue` file in your project or type a new name. Everything you change here is written to that file; if the file changes in another program, the new version comes back here.
 - **Link → Import a .dialogue file…**: adds a `.dialogue` file to the document as a dialogue and links it.
+- **Export for games → Link all dialogues to a folder…**: every dialogue is linked to its own file in the chosen folder and new dialogues are added automatically. If dialogues jump to each other, the needed `import` lines are written.
+- If a linked file changed while the app was closed, the new version is taken when the document opens; if both sides changed, you are asked which one stays.
 - Each node is a heading in the file (`~ node_name`); the name of the start node goes into your game character's dialogue title.
 
 | Supported format | Extension |
@@ -355,9 +393,13 @@ Lines also offer **+ Variable** (the game remembers something) and **+ Command**
 - **Add translation IDs to lines**: gives every line and choice a Dialogue Manager `[ID:…]` key that never changes, so translations survive later edits. IDs are hidden on the page and in the preview.
 - **Translation table (CSV)**: a `keys,en,de,…` table that Godot imports directly. The `_karakter`, `_diyalog`, `_dugum` columns help translators (Godot skips columns starting with `_`).
   In Godot, set **Project Settings → Localization → Locale → Fallback** to the source language; otherwise the player sees the ID instead of the text on lines that are not translated yet.
+- **Update table (CSV)**: translations already in the table stay; new lines are added, and the `_durum` column marks new and changed lines.
 - **Import a translation (CSV)**: writes one language column back into the document; IDs, conditions and links are kept.
 - **Voice-over script (Word)** and **list (CSV)**: each character's lines, numbered, with the expression and audio file name (`character_id.ogg`).
 - **Ink (.ink)** and **Yarn Spinner (.yarn)**: choices, conditions, variables and commands are converted; lines that cannot be converted stay in the file as comments.
+- **Developer summary (TXT)**: where conversations start, the events the game must set, the commands used, characters and their expressions.
+- **Playable story (HTML)**: the whole document becomes a single file that opens in a browser; no installation or internet needed.
+- **What changed?**: lines added, changed and deleted since the last export.
 
 The warnings list also shows **nodes no path leads to** and **variables that are read but never set**.
 

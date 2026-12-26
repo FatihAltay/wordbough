@@ -201,6 +201,9 @@
 			if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
 				if (!tur) return;
 				e.preventDefault();
+				// Serbest not: boş satırda Enter nottan çıkar; adın altında not varsa Enter ona iner
+				if (tur === "not" && bosMu(blok)) { const y = turVer(blok, null); if (!y.firstChild) y.append(document.createElement("br")); imleciKoy(y, true); kirlendi(); durum(); return; }
+				if (tur === "cutscene" && turu(blok.nextElementSibling) === "not" && (sondaMi(blok) || bosMu(blok))) { imleciKoy(blok.nextElementSibling, true); durum(); return; }
 				tamamlamayiKabulEt(blok);
 				if (tur === "cutscene" && bosMu(blok)) { // adsız cutscene: ad satırı kalır, ilk satıra geçilir
 					const p = document.createElement("p");
@@ -246,7 +249,7 @@
 				if (!tur && !(blok.tagName === "P" && bosMu(blok) && !e.shiftKey)) return;
 				e.preventDefault();
 				if (tamamlamayiKabulEt(blok)) { kirlendi(); return; }
-				if (tur === "cutscene") return;
+				if (tur === "cutscene" || tur === "not") return;
 				const dizi = CUTSCENE.includes(tur) || cutsceneBasi(blok) ? CUTSCENE_SIRASI : TURLER;
 				const yeniTur = tur ? dizi[(dizi.indexOf(tur) + (e.shiftKey ? dizi.length - 1 : 1)) % dizi.length] : "eylem";
 				const ofset = imlecOfseti(blok);
@@ -292,6 +295,48 @@
 			kirlendi(); durum();
 		}
 
+		/**
+		 * Serbest cutscene notu: ad satırı ve altında türsüz yazı. Seçili paragraflar varsa onlar nota döner;
+		 * imleç hemen yazılacak yere gelir.
+		 */
+		function notEkle(ad) {
+			const s = getSelection();
+			const secili = secim() && !s.isCollapsed ? secimBloklari().filter((b) => b.textContent.trim()) : [];
+			if (!secili.length) {
+				cutsceneEkle([{ tur: "not", metin: "" }], ad);
+				const bas = imlecBlogu();
+				if (bas && turu(bas.nextElementSibling) === "not") imleciKoy(bas.nextElementSibling, true);
+				durum();
+				return;
+			}
+			bloklariYaz(secili, [{ tur: "cutscene", metin: ad }, ...secili.map((b) => ({ tur: "not", metin: b.textContent.replace(/[\u200b\s]+/g, " ").trim() }))]);
+		}
+
+		/** İmlecin içinde olduğu kesintisiz not satırları. */
+		function notBloklari() {
+			let b = imlecBlogu();
+			if (turu(b) !== "not") return [];
+			while (turu(b.previousElementSibling) === "not") b = b.previousElementSibling;
+			const l = [];
+			for (; b && turu(b) === "not"; b = b.nextElementSibling) l.push(b);
+			return l;
+		}
+
+		/** Art arda blokların yerine verilen senaryo satırlarını yazar; tek Ctrl+Z ile geri gelir. */
+		function bloklariYaz(bloklar, satirlar) {
+			if (!bloklar.length || !satirlar.length) return;
+			kagit.focus();
+			const son = bloklar[bloklar.length - 1];
+			const r = document.createRange();
+			r.setStart(bloklar[0], 0);
+			r.setEnd(son, son.childNodes.length);
+			const s = getSelection();
+			s.removeAllRanges(); s.addRange(r);
+			const kac = (m) => m.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+			document.execCommand("insertHTML", false, satirlar.map((o) => `<p class="sn-${o.tur}">${kac(o.metin) || "<br>"}</p>`).join(""));
+			kirlendi(); durum();
+		}
+
 		/** Satırın yazısını değiştirir (hazır ifade seçilince); geri alınabilir. */
 		function satirYaz(metin) {
 			const blok = imlecBlogu();
@@ -304,7 +349,7 @@
 			kirlendi(); durum();
 		}
 
-		return { turu, satirYaz, adlar, cutsceneEkle, ayarla, imlecTuru: () => turu(imlecBlogu()), imlecBlogu, secimBloklari, blokBul };
+		return { notEkle, notBloklari, bloklariYaz, turu, satirYaz, adlar, cutsceneEkle, ayarla, imlecTuru: () => turu(imlecBlogu()), imlecBlogu, secimBloklari, blokBul };
 	}
 
 	window.Senaryo = { kur, turu, cutsceneBasi };

@@ -77,6 +77,12 @@
 		return String(metin).replace(/[ıİşŞğĞçÇöÖüÜ]/g, (h) => TR[h]).toLowerCase().trim().replace(/ /g, "_");
 	}
 
+	/** Dosya, düğüm ve başka araçlardaki adlar için: harf, rakam, _ ; rakamla başlamaz. "Kule Girişi" → "kule_girisi". */
+	function tanimlayici(s) {
+		const p = dosyaAdi(s || "").replace(/[^a-z0-9_]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "") || "x";
+		return /^[0-9]/.test(p) ? "n_" + p : p;
+	}
+
 	function kacisliMi(s) {
 		return /^(["']).*\1$/s.test(s);
 	}
@@ -144,6 +150,7 @@
 	 *  degisken  $> hikaye.ad = deger
 	 *  komut     $> ad(arg, ...)
 	 *  git       => baslik
+	 *  cagir     =>< baslik            (ortak parça: oraya gider, bitince geri döner)
 	 *  ham       aracın tanımadığı satır (olduğu gibi korunur, elle düzenlenir)
 	 */
 
@@ -397,6 +404,41 @@
 		return sonuc;
 	}
 
+	/** Oyuncunun gördüğü yazı: köşeli etiketler, {{ }} ve => hedef olmadan. */
+	function gorunenYazi(metin) {
+		return String(metin || "").replace(/\{\{[\s\S]*?\}\}/g, "").replace(/\[(?:if\s|#|ID:|\/?[a-z_]+)[^\]]*\]/gi, "").replace(/\s*=><? [^\[\]]*$/, "").replace(/\s+/g, " ").trim();
+	}
+
+	/** İki ad arasındaki harf farkı (yer değiştirme tek hata sayılır). */
+	function harfFarki(a, b) {
+		const d = Array.from({ length: a.length + 1 }, (_x, i) => [i]);
+		for (let j = 0; j <= b.length; j++) d[0][j] = j;
+		for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+			d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+			if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+		}
+		return d[a.length][b.length];
+	}
+
+	/**
+	 * Ad büyük olasılıkla yanlış yazılmış başka bir karakter mi? sayilar: Map(ad → { sayi, kendi }) (kendi: yazarın
+	 * listesinde var, sorulmaz). Benzeyen ad listede olmalı ya da belgede daha çok geçmeli. Dönüş: ad ya da null.
+	 */
+	function benzerKarakter(ad, sayilar) {
+		const ben = sayilar.get(ad) || { sayi: 0 };
+		if (ben.kendi || /\{\{/.test(ad)) return null;
+		const sade = (x) => x.toLocaleLowerCase("tr");
+		const rakam = (x) => x.replace(/\D/g, "");
+		let iyi = null;
+		for (const [k, o] of sayilar) {
+			if (k === ad || rakam(k) !== rakam(ad) || !(o.kendi || o.sayi > ben.sayi)) continue;
+			const uzun = Math.max(k.length, ad.length), fark = harfFarki(sade(k), sade(ad));
+			if (fark > (uzun >= 8 ? 2 : uzun >= 4 ? 1 : 0)) continue;
+			if (!iyi || fark < iyi.fark) iyi = { k, fark };
+		}
+		return iyi && iyi.k;
+	}
+
 	function bilinenKarakterler(ayar) {
 		return (ayar.karakterler || []).map((k) => k.toLowerCase());
 	}
@@ -431,12 +473,30 @@
 		const hedefKontrol = (i, hedef) => {
 			if (!hedef) { ekle(i, "hata", "Nereye gidileceği yazılmamış."); return; }
 			if ((bicim.bitisHedefleri || ["END"]).includes(hedef)) return;
-			if (hedef.includes("/") || hedef.includes("{{")) return; // başka dosya / ifade: dokunma
+			if (hedef.includes("{{")) return; // ifade: dokunma
+			if (hedef.includes("/")) {
+				// Başka bir diyalog kutusu: belge biliniyorsa var mı diye bakılır; içe alınan dosyalar atlanır
+				const takma = hedef.slice(0, hedef.indexOf("/"));
+				if (ayar.caprazBul && !L.some((s) => s.tur === "ham" && new RegExp("^\\s*import\\s.*\\sas\\s+" + regexKacis(takma) + "\\s*$").test(s.ham)) && !ayar.caprazBul(hedef))
+					ekle(i, "hata", ceviri("“{hedef}” başka bir diyalogda bulunamadı.", { hedef }));
+				return;
+			}
 			if (!bas.has(hedef)) ekle(i, "hata", `"${hedef}" adında bir başlık yok. (Var olanlar: ${[...bas.keys()].join(", ") || "hiç yok"})`);
 		};
 
+		const kimlikler = new Map();
+		const enUzun = +ayar.en_uzun || 0;
 		L.forEach((s, i) => {
 			if (s.tur === "bos" || s.tur === "yorum") return;
+			if (s.tur === "konusma" || s.tur === "anlatici" || s.tur === "secenek") {
+				const k = /\[ID:([^\]]+)\]/.exec(s.metin || "");
+				if (k) {
+					if (kimlikler.has(k[1])) ekle(i, "uyari", ceviri("Çeviri kimliği başka bir satırla aynı ({k}). Çeviride ve seslendirmede ikisi tek satır sanılır.", { k: k[1] }), "kimlik");
+					else kimlikler.set(k[1], i);
+				}
+				const boy = enUzun ? gorunenYazi(s.metin).length : 0;
+				if (boy > enUzun) ekle(i, "uyari", ceviri("Cümle uzun: {n} harf, sınır {sinir}. Konuşma balonuna sığmayabilir.", { n: boy, sinir: enUzun }), "uzun");
+			}
 
 			// Girinti kontrolleri
 			if (s.tur === "baslik") {
@@ -482,9 +542,9 @@
 			}
 			if (s.tur === "secenek") {
 				for (const h of satirIciAtlamalar(s.metin)) hedefKontrol(i, h);
-				if (!s.metin.trim()) ekle(i, "uyari", "Seçeneğin yazısı boş.");
+				if (!gorunenYazi(s.metin) && !/\{\{/.test(s.metin)) ekle(i, "uyari", "Seçeneğin yazısı boş.");
 			}
-			if (s.tur === "git") hedefKontrol(i, s.hedef);
+			if (s.tur === "git" || s.tur === "cagir") hedefKontrol(i, s.hedef);
 			if (s.tur === "komut") {
 				const tanim = komutlar.get(s.ad);
 				if (!tanim) ekle(i, "uyari", `"${s.ad}" diye bir komut tanımlı değil. Oyunda yoksa hata verir.`);
@@ -587,7 +647,7 @@
 		});
 		const tanimli = olaylar(b);
 		for (const [ad, i] of okunan) {
-			if (atanan.has(ad)) continue;
+			if (atanan.has(ad) || (ayar.atananlar && ayar.atananlar.has(ad))) continue;
 			const o = tanimli.get(ad);
 			if (o && o.oyun) continue;
 			if (o) ekle(i, "bilgi", `"${o.etiket}" olayı bu diyalogda hiç olmuyor. Başka bir diyalogda olmuyorsa "Oyundan gelir" diye işaretle; yoksa hep "olmadı" sayılır.`, "oyun:" + ad);
@@ -685,7 +745,7 @@
 	// Dosyada bir hikâye değişkenidir (hikaye.sincap_ayriligi_anlatti = true); düz adı
 	// başlıkların üstündeki bir not satırında durur, oyun motoru bunu okumaz:
 	//   # @olay: sincap_ayriligi_anlatti = Sincap ayrılığı anlattı
-	//   # @olay: pesinden_kostu = Fatih'in peşinden koştu | oyun     ("| oyun": oyun kodu koyar)
+	//   # @olay: pesinden_kostu = Kuzgun'un peşinden koştu | oyun     ("| oyun": oyun kodu koyar)
 	// Giriş: oyunun konuşmayı başlatabildiği başlık. Başlığın altındaki not satırı:
 	//   ~ sincap
 	//   # @giris: Sincapla konuşunca
@@ -694,7 +754,7 @@
 	const OLAY_RE = /^@olay:\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*(\|\s*oyun\s*)?$/;
 	const GIRIS_RE = /^@giris:\s?(.*)$/;
 
-	/** Oyunun kabul ettiği değişken adı: Türkçe harfsiz, küçük harf, _ ile. "Fatih'in peşinden koştu" → "fatihin_pesinden_kostu" */
+	/** Oyunun kabul ettiği değişken adı: Türkçe harfsiz, küçük harf, _ ile. "Kuzgun'un peşinden koştu" → "kuzgunun_pesinden_kostu" */
 	function asciiAd(metin, enFazla) {
 		let s = String(metin || "").replace(/[ıİşŞğĞçÇöÖüÜ]/g, (h) => TR[h]).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 		s = s.replace(/['’`]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
@@ -803,7 +863,7 @@
 	function kosulSorunu(kosul) {
 		const k = String(kosul || "").trim();
 		if (!k) return null;
-		// Kelimeleri sırayla oku; tırnak açılıp kapanmıyorsa (fatih'in…) ya da iki ad yan yanaysa bu bir cümledir.
+		// Kelimeleri sırayla oku; tırnak açılıp kapanmıyorsa (kuzgun'un…) ya da iki ad yan yanaysa bu bir cümledir.
 		// Önizlemenin hesaplayamadığı ama oyunun anlayabileceği ifadeler ("a" in x, x % 2, x[0]) hata sayılmaz.
 		const r = /\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\d+(?:\.\d+)?|[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)*|\S)/guy;
 		const ANAHTAR = new Set(["and", "or", "not", "in", "is", "true", "false", "null"]);
@@ -920,6 +980,12 @@
 		return d.cocuklar.length === 1 && d.cocuklar[0].s.tur === "git" && d.cocuklar[0].cocuklar.length === 0;
 	}
 
+	/** Bir kerelik seçenek: altında yalnız kendi "seçildi" işareti ve bir atlama var. */
+	function birKezGit(d) {
+		const c = d.cocuklar;
+		return d.s.tur === "secenek" && c.length === 2 && c[0].s.tur === "degisken" && /^secildi_/.test(c[0].s.ad) && c[1].s.tur === "git" && !c[0].cocuklar.length && !c[1].cocuklar.length;
+	}
+
 	function grafKur(b) {
 		const kok = agacKur(b);
 		const dugumler = [];
@@ -927,6 +993,7 @@
 		for (const d of kok.cocuklar) {
 			if (d.s.tur === "baslik") { cur = { ad: d.s.ad, baslikSatiri: d.i, ogeler: [] }; dugumler.push(cur); }
 			else {
+				if (!cur && d.s.tur === "ham" && /^\s*(import|using)\s/.test(d.s.ham)) continue; // dosya başı bildirimleri düğüm değil
 				if (!cur) { cur = { ad: null, baslikSatiri: -1, ogeler: [] }; dugumler.push(cur); }
 				cur.ogeler.push(d);
 			}
@@ -966,7 +1033,7 @@
 			let j = o.length - 1;
 			while (j > 0 && o[j - 1].s.tur === "secenek") j--;
 			const grup = o.slice(j);
-			if (grup.every((x) => x.cocuklar.length === 0 || tekGit(x))) {
+			if (grup.every((x) => x.cocuklar.length === 0 || tekGit(x) || birKezGit(x))) {
 				n.bitis = "secenek";
 				govdeSon = j;
 				for (const x of grup) {
@@ -974,6 +1041,7 @@
 					const p = { tur: "secenek", etiket: x.s.metin, satir: x.i };
 					if (ic) p.hedef = ic;
 					else if (tekGit(x)) { p.hedef = x.cocuklar[0].s.hedef; p.cocukSatir = x.cocuklar[0].i; }
+					else if (birKezGit(x)) { p.hedef = x.cocuklar[1].s.hedef; p.cocukSatir = x.cocuklar[1].i; }
 					else { p.hedef = n.sonraki; p.ortuk = true; }
 					n.portlar.push(p);
 				}
@@ -1003,7 +1071,7 @@
 		// Gövdedeki (iç içe) atlamalar
 		(function gez(liste) {
 			for (const x of liste) {
-				if (x.s.tur === "git") n.icBaglantilar.push({ hedef: x.s.hedef, satir: x.i });
+				if (x.s.tur === "git" || x.s.tur === "cagir") n.icBaglantilar.push({ hedef: x.s.hedef, satir: x.i });
 				if (x.s.tur === "secenek") for (const h of satirIciAtlamalar(x.s.metin)) n.icBaglantilar.push({ hedef: h, satir: x.i });
 				gez(x.cocuklar);
 			}
@@ -1046,6 +1114,64 @@
 		}
 	}
 
+	const secenekMetni = (metin, hedef) => (metin ? metin + " " : "") + "=> " + hedef;
+
+	// --- Bir kerelik seçenek ------------------------------------------------------------
+	//   - Soru [if not hikaye.secildi_soru /]
+	//   	$> hikaye.secildi_soru = true
+	//   	=> cevap
+
+	const birKezDeseni = (ayar) => new RegExp("(?:\\s+and\\s+)?not\\s+" + regexKacis((ayar && ayar.degisken_oneki) || "hikaye") + "\\.(secildi_[A-Za-z0-9_]+)");
+
+	/** Seçenek yazısını bir kerelik işaretinden ayırır: { metin, ad } (ad: işaretin adı ya da ""). */
+	function birKezAyir(metin, ayar) {
+		const m = String(metin || ""), k = /\[if\s+(.*?)\s*\/?\]/.exec(m), r = k && birKezDeseni(ayar).exec(k[1]);
+		if (!r) return { metin: m, ad: "" };
+		const kalan = k[1].replace(r[0], "").trim();
+		return { metin: kalan ? m.replace(k[0], "[if " + kalan + " /]") : (m.slice(0, k.index).replace(/\s+$/, "") + m.slice(k.index + k[0].length)), ad: r[1] };
+	}
+
+	/** birKezAyir'ın tersi. */
+	function birKezKat(metin, ad, ayar) {
+		if (!ad) return metin;
+		const kosul = "not " + ((ayar && ayar.degisken_oneki) || "hikaye") + "." + ad;
+		const k = /\[if\s+(.*?)\s*\/?\]/.exec(metin);
+		if (k) return metin.replace(k[0], "[if " + k[1] + " and " + kosul + " /]");
+		const j = /\s*=><? [^\[\]]*$/.exec(metin), yer = j ? j.index : metin.length;
+		return metin.slice(0, yer) + " [if " + kosul + " /]" + metin.slice(yer);
+	}
+
+	/** Seçeneği bir kerelik yapar ya da geri çevirir. kullanilan: bütün belgedeki değişken adları (çakışmasın). */
+	function birKezAyarla(b, i, acik, ayar, kullanilan) {
+		const s = b.satirlar[i];
+		if (!s || s.tur !== "secenek") return false;
+		const simdi = birKezAyir(s.metin, ayar);
+		if (!!simdi.ad === !!acik) return false;
+		if (!acik) {
+			satirGuncelle(s, { metin: simdi.metin });
+			const j = b.satirlar.slice(i + 1, blokSonu(b, i)).findIndex((x) => x.tur === "degisken" && x.ad === simdi.ad);
+			if (j >= 0) satirSil(b, i + 1 + j);
+			return true;
+		}
+		const var_ = new Set([...(kullanilan || []), ...degiskenleriBul(belgeYaz(b), ayar)]);
+		const kok = "secildi_" + (gorunenYazi(s.metin) ? asciiAd(gorunenYazi(s.metin), 24) : "secenek").replace(/^_+/, "");
+		let ad = kok, n = 2;
+		while (var_.has(ad)) ad = kok + "_" + n++;
+		// Satır içindeki atlama alta iner: seçilince önce işaretlenir, sonra gidilir
+		const hedef = satirIciAtlamalar(s.metin)[0];
+		let hedefSatiri = null, metin = s.metin;
+		if (hedef) { metin = metin.replace(/\s*=><? [^\[\]]*?\s*(?=$|\[)/, " ").trim(); hedefSatiri = yeniSatir("git", { hedef }, s.girinti + 1, ayar); }
+		else {
+			const n0 = grafKur(b).dugumler.find((x) => i >= x.bas && i < x.son), p = n0 && n0.portlar.find((x) => x.satir === i && x.ortuk);
+			if (p) hedefSatiri = yeniSatir("git", { hedef: p.hedef }, s.girinti + 1, ayar);
+		}
+		satirGuncelle(s, { metin: birKezKat(metin, ad, ayar) });
+		const son = blokSonu(b, i);
+		if (hedefSatiri) satirEkle(b, son, [hedefSatiri]);
+		satirEkle(b, i + 1, [yeniSatir("degisken", { ad, deger: "true" }, s.girinti + 1, ayar)]);
+		return true;
+	}
+
 	/** Düğümün sonuna seçenek ekler. Dönüş: başarılı mı. */
 	function secenekEkle(b, n, ayar, metin) {
 		const Y = (t, a, g) => yeniSatir(t, a, g, ayar);
@@ -1053,17 +1179,17 @@
 		if (n.bitis === "secenek") {
 			const sonP = n.portlar[n.portlar.length - 1];
 			const yer = sonP.cocukSatir !== undefined ? sonP.cocukSatir + 1 : sonP.satir + 1;
-			satirEkle(b, yer, [Y("secenek", { metin: (metin || ceviri("Yeni seçenek")) + " => END" }, 0)]);
+			satirEkle(b, yer, [Y("secenek", { metin: secenekMetni(metin, "END") }, 0)]);
 			return true;
 		}
 		if (n.bitis === "git") {
 			const p = n.portlar[0];
-			L.splice(p.satir, 1, Y("secenek", { metin: ceviri("Seçenek 1") + " => " + p.hedef }, 0), Y("secenek", { metin: ceviri("Seçenek 2") + " => END" }, 0));
+			L.splice(p.satir, 1, Y("secenek", { metin: secenekMetni(metin, p.hedef) }, 0), Y("secenek", { metin: secenekMetni("", "END") }, 0));
 			satirSonlariniDuzelt(b);
 			return true;
 		}
 		if (n.bitis === "akis") {
-			satirEkle(b, dugumIcSonu(b, n), [Y("secenek", { metin: ceviri("Seçenek 1") + " => " + n.sonraki }, 0), Y("secenek", { metin: ceviri("Seçenek 2") + " => END" }, 0)]);
+			satirEkle(b, dugumIcSonu(b, n), [Y("secenek", { metin: secenekMetni(metin, n.sonraki) }, 0), Y("secenek", { metin: secenekMetni("", "END") }, 0)]);
 			return true;
 		}
 		return false;
@@ -1197,6 +1323,7 @@
 								const ic = satirIciAtlamalar(o.s.metin)[0];
 								const c = kopyaSatir(o.s, 0);
 								let ek = null;
+								if (birKezGit(o)) { ana.satirlar.push(c, ...o.cocuklar.map((x) => kopyaSatir(x.s, 1))); return; }
 								if (o.cocuklar.length === 0) { if (!ic) ek = devam; }
 								else if (tekGit(o) && !ic) ek = o.cocuklar[0].s.hedef;
 								else if (tekGit(o) && ic) { /* önce çocuk gider: çocuğun hedefi geçerli */ ek = null; c.metin = c.metin.replace(/\s*=><? [^\[\]]*?\s*(?=$|\[)/, ""); c.degisti = true; ek = o.cocuklar[0].s.hedef; }
@@ -1251,12 +1378,13 @@
 	}
 
 	const api = {
-		ceviri: null,
+		ceviri: null, ceviri_: ceviri,
+		gorunenYazi, benzerKarakter, birKezAyir, birKezKat, birKezAyarla,
 		bicimKaydet, bicimBul, bicimler, varsayilanBicim, bicimSec,
 		grafKur, hedefAyarla, secenekEkle, kosulEkle, portSil, dugumEkle, akisiSabitle, dugumlereAyir,
 		VARSAYILAN_AYAR, ayarBirlestir,
 		baytCoz, baytYap,
-		dosyaAdi, degerOku, degerYaz, tirnakla, sayiMi, argumanAyir,
+		dosyaAdi, tanimlayici, degerOku, degerYaz, tirnakla, sayiMi, argumanAyir,
 		satirCozumle, satirUret, satirMetni, anlaticiKacis,
 		belgeOku, belgeYaz, yeniSatir, satirGuncelle, turDegistir,
 		kapsayiciMi, blokSonu, satirEkle, blokSil, satirSil, blokTasi, ustuSabitMi, girintiDegistir,

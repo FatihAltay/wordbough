@@ -1,0 +1,31 @@
+/* Okuyucu: uygulamadaki "Baştan oku" ve tek dosyalık hikâye (kendi renkleri vardır, temaya bağlı değildir) */
+.okuyucu { --ok-zemin: #171a22; --ok-kart: #232836; --ok-yazi: #eceef4; --ok-soluk: #9aa3b8; --ok-vurgu: #e88ab0; display: flex; flex-direction: column; background: var(--ok-zemin); color: var(--ok-yazi); font: 17px/1.55 Georgia, "Times New Roman", serif; }
+.okuyucu button { font: 600 14px/1.3 "Segoe UI", system-ui, sans-serif; color: var(--ok-yazi); background: var(--ok-kart); border: 1px solid #3a4257; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+.okuyucu button:hover:not(:disabled) { border-color: var(--ok-vurgu); }
+.okuyucu button:focus-visible { outline: 2px solid var(--ok-vurgu); outline-offset: 2px; }
+.okuyucu button:disabled { opacity: .4; cursor: default; }
+.okuyucu button.secili { border-color: var(--ok-vurgu); color: var(--ok-vurgu); }
+.ok-ust { display: flex; gap: 8px; padding: 10px 14px; flex: none; }
+.ok-bosluk { flex: 1; }
+.ok-akis { flex: 1; overflow-y: auto; padding: 12px max(16px, calc(50% - 340px)); cursor: pointer; }
+.ok-akis > * { margin: 0 0 14px; }
+.ok-akis > :not(:last-child) { opacity: .62; }
+.ok-akis h2 { font-size: 24px; line-height: 1.25; margin-top: 18px; }
+.ok-yazi { white-space: pre-wrap; }
+.ok-konusma { display: flex; gap: 12px; align-items: flex-start; }
+.ok-konusma.anlatici { font-style: italic; }
+.ok-portre { width: 56px; height: 56px; flex: none; border-radius: 6px; display: grid; place-items: center; font: 700 22px "Segoe UI", system-ui, sans-serif; color: #fff; overflow: hidden; }
+.ok-portre img { width: 100%; height: 100%; image-rendering: pixelated; object-fit: contain; }
+.ok-balon { background: var(--ok-kart); border-radius: 8px; padding: 8px 14px; overflow-wrap: anywhere; }
+.ok-konusma.anlatici .ok-balon { background: none; padding: 0; }
+.ok-balon b { display: block; font: 600 13px "Segoe UI", system-ui, sans-serif; color: var(--ok-vurgu); }
+.ok-secim { text-align: right; color: var(--ok-vurgu); font: 600 15px "Segoe UI", system-ui, sans-serif; }
+.ok-sahne, .ok-not { font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--ok-soluk); }
+.ok-sahne b { color: var(--ok-yazi); margin-right: 4px; }
+.ok-sorun { color: #ff9d8a; }
+.ok-bitti { text-align: center; }
+.ok-alt { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px max(16px, calc(50% - 340px)) 20px; }
+.ok-alt .ok-secenek { text-align: left; font-size: 16px; font-weight: 500; }
+.ok-alt .ok-secenek[data-no]::before { content: attr(data-no) ". "; color: var(--ok-soluk); }
+.ok-alt .ok-devam { align-self: center; min-width: 140px; }
+#okuma-ekrani { position: fixed; inset: 0; z-index: 150; }

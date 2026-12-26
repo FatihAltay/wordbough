@@ -93,6 +93,72 @@
 		return `$> ${h.tur}(${a.join(", ")})`;
 	}
 
+	// --- Oyuna özel cümleler ------------------------------------------------------------
+	// Ayarlardaki eşleşmeler: "efekt: Ekran titrer = titre()", "kamera: Yakın: {kim} = yakin({kim})".
+	// {kim}: karakter, {n}: sayı, başka {ad}: yazı. Baştaki tür yazılmayabilir.
+
+	const TURLU = /^(kamera|hareket|efekt|ses|camera|movement|effect|sound)\s*:\s*(.+)$/i;
+	const EN = { kamera: "camera", hareket: "movement", efekt: "effect", ses: "sound" };
+
+	/** Ayar kutusundaki yazı → [{ tur, cumle, komut }]; okunamayan satırlar "bozuk"ta döner. */
+	function kaliplariOku(yazi) {
+		const kaliplar = [], bozuk = [];
+		for (const satir of String(yazi || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
+			const m = /^(.+?)\s*=\s*(?:\$>\s*)?([A-Za-z_][A-Za-z_0-9]*\(.*\))$/.exec(satir);
+			if (!m || C.satirCozumle("$> " + m[2]).tur !== "komut") { bozuk.push(satir); continue; }
+			const x = TURLU.exec(m[1]);
+			kaliplar.push({ tur: x ? turkce(x[1].toLowerCase()) : "", cumle: (x ? x[2] : m[1]).trim(), komut: m[2] });
+		}
+		return { kaliplar, bozuk };
+	}
+	const turkce = (tur) => Object.keys(EN).find((k) => EN[k] === tur) || tur;
+	const kaliplariYaz = (l, dil) => (l || []).map((k) => (k.tur ? (dil && dilSec(dil) === "en" ? EN[k.tur] : k.tur) + ": " : "") + k.cumle + " = " + k.komut).join("\n");
+
+	const kac = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const YER = /\{([A-Za-z_]+)\}/g;
+
+	/** Cutscene satırı → "$> komut(…)"; ayarlarda karşılığı yoksa null. */
+	function cumleKomutu(tur, metin, karakterler, ayar) {
+		const yazi = String(metin || "").trim().replace(/\.$/, "");
+		for (const k of (ayar && ayar.cumle_komutlari) || []) {
+			if (k.tur && k.tur !== tur) continue;
+			const adlar = [];
+			const desen = k.cumle.replace(/\.$/, "").split(YER).map((p, i) => { if (i % 2 === 0) return kac(p).replace(/\s+/g, "\\s+"); adlar.push(p); return p === "n" ? "(\\d+(?:[.,]\\d+)?)" : "(.+?)"; }).join("");
+			const m = new RegExp("^" + desen + "$", "iu").exec(yazi);
+			if (!m) continue;
+			const deger = {};
+			let olur = true;
+			adlar.forEach((a, i) => {
+				if (a === "n") deger[a] = m[i + 1].replace(",", ".");
+				else if (a === "kim") {
+					const kim = (karakterler || []).find((x) => x.toLocaleLowerCase("tr") === m[i + 1].trim().toLocaleLowerCase("tr"));
+					if (kim) deger[a] = C.tirnakla(C.dosyaAdi(kim)); else olur = false;
+				} else deger[a] = C.tirnakla(m[i + 1].trim());
+			});
+			if (!olur) continue;
+			const satir = "$> " + k.komut.replace(YER, (x, a) => (a in deger ? deger[a] : x));
+			if (C.satirCozumle(satir, ayar).tur === "komut") return satir;
+		}
+		return null;
+	}
+
+	/** Komut satırı → { tur, metin }; ayarlardaki cümlelerden hiçbirine uymuyorsa null. */
+	function komuttanCumle(s, ayar) {
+		for (const k of (ayar && ayar.cumle_komutlari) || []) {
+			const o = C.satirCozumle("$> " + k.komut);
+			if (o.tur !== "komut" || o.ad !== s.ad || o.argumanlar.length !== (s.argumanlar || []).length) continue;
+			const deger = {};
+			if (!o.argumanlar.every((a, i) => {
+				const m = /^\{([A-Za-z_]+)\}$/.exec(a), v = C.degerOku(s.argumanlar[i]);
+				if (!m) return C.degerOku(a) === v;
+				deger[m[1]] = m[1] === "kim" ? ((ayar && ayar.karakterler) || []).find((x) => C.dosyaAdi(x) === v) || v : v;
+				return true;
+			})) continue;
+			return { tur: k.tur || "efekt", metin: k.cumle.replace(YER, (x, a) => (a in deger ? deger[a] : x)) };
+		}
+		return null;
+	}
+
 	/** Komut satırı → hareket yazısı; karşılığı yoksa null. */
 	function komuttanHareket(s, ayar, dil) {
 		if (s.tur !== "komut" || !KALIP[s.ad]) return null;
@@ -162,5 +228,5 @@
 		});
 	}
 
-	return { hareketOku, hareketYaz, hareketKomutu, komuttanHareket, ifadeler, SABLONLAR, sablonSatirlari, yonelme };
+	return { hareketOku, hareketYaz, hareketKomutu, komuttanHareket, kaliplariOku, kaliplariYaz, cumleKomutu, komuttanCumle, ifadeler, SABLONLAR, sablonSatirlari, yonelme };
 });

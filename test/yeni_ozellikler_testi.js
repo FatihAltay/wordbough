@@ -283,6 +283,7 @@ async function main() {
 		const dosya = (await js(`Masa.D.ad`)) + UZANTI;
 		fs.mkdirSync(path.join(Y1, "eski"), { recursive: true });
 		const eskiAd = dosya.slice(0, -UZANTI.length) + " (2026-01-01 10.00)";
+		const eskiYazi = new Date(2026, 0, 1).toLocaleDateString("tr-TR", Object.assign({ day: "numeric", month: "short" }, new Date().getFullYear() !== 2026 ? { year: "numeric" } : {})) + " 10:00";
 		fs.copyFileSync(path.join(Y1, dosya), path.join(Y1, "eski", eskiAd + UZANTI));
 		fs.mkdirSync(path.join(Y2, "eski"), { recursive: true });
 		fs.copyFileSync(path.join(Y1, dosya), path.join(Y2, "eski", eskiAd + UZANTI));
@@ -374,8 +375,8 @@ async function main() {
 		// 4) Eski sürümü karşılaştırma
 		await tikla("#btn-ayarlar"); await bekle(500);
 		const surumler = await js(`[...document.querySelectorAll("#eski-surumler button")].map(b => b.textContent)`);
-		kontrol(surumler.filter((x) => x === eskiAd).length === 1, "aynı eski sürüm iki yedekte olsa da listede bir kez: " + surumler.join(" | "));
-		await js(`[...document.querySelectorAll("#eski-surumler button")].find(b => b.textContent === ${JSON.stringify(eskiAd)}).click()`); await bekle(600);
+		kontrol(surumler.filter((x) => x === eskiYazi).length === 1, "aynı eski sürüm iki yedekte olsa da listede bir kez: " + surumler.join(" | "));
+		await js(`[...document.querySelectorAll("#eski-surumler button")].find(b => b.textContent === ${JSON.stringify(eskiYazi)}).click()`); await bekle(600);
 		kontrol(await js(`!!document.querySelector("dialog.karsilastir-pencere[open]")`), "karşılaştırma penceresi açıldı");
 		const fark = await js(`({ del: [...document.querySelectorAll(".karsilastirma del")].map(e => e.textContent), ins: [...document.querySelectorAll(".karsilastirma ins")].map(e => e.textContent), basliklar: [...document.querySelectorAll(".karsilastirma h3")].map(e => e.textContent) })`);
 		kontrol(fark.del.includes("Ada") && fark.ins.includes("Ece") && fark.basliklar[0] === "Yazı", "değişen sözcükler yan yana: " + JSON.stringify(fark));

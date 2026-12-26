@@ -16,11 +16,10 @@
 	C.ceviri = t;
 	window.DugumEtiketleri.ceviri = t;
 	// Kullanıcının kendi yazdıkları (kâğıt, cümleler, seçenekler, adlar) çevrilmez:
-	const KULLANICI_YAZISI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b, .etiket-rozet span, .etiket-girdi, .not-rozet, .deg-ad, .fark-sol, .fark-sag, .karsilastir-pencere h2, .sekme-ad, .tarif-ozet, .tarif-belge, .karakter-secenegi, .karakter-listesi-baslik, .acilis-ad, .acilis-onizleme, .acilis-zaman, .olay-girdi, .giris-girdi, .rozet-giris span, .sohbet-giris, .giris-devam button, .giris-sec";
+	const KULLANICI_YAZISI = "#kagit, #belge-adi, .belge-oge .ad, #bolum-sec, #anahat a.h1, #anahat a.h2, #anahat a.h3, .d-satir, .p-yazi, .dugum .ad, .dugum-adi, .balon, .secim-yapildi, .secimler, .oyun-kutu, .oyun-isim, .oyun-secenekler, .yer-tutucu, datalist, #boyut, .komut-sec, .uyarilar .uyari b, .etiket-rozet span, .etiket-girdi, .not-rozet, .deg-ad, .fark-sol, .fark-sag, .karsilastir-pencere h2, .sekme-ad, .tarif-ozet, .tarif-belge, .karakter-secenegi, .karakter-listesi-baslik, .acilis-ad, .acilis-onizleme, .acilis-zaman, .olay-girdi, .giris-girdi, .rozet-giris span, .sohbet-giris, .giris-devam button, .giris-sec, .p-capraz, .hedef-git:not(.devam-yaz), #okuma-ekrani .ok-akis, #okuma-ekrani .ok-secenek, #ara-sonuc button, .kontrol-oge, .istatistik.kisiler td, .replik-liste h3, .aktarim-farki, #oyun-klasoru";
 	Dil.izle(document.body, KULLANICI_YAZISI);
-	const eskiConfirm = window.confirm.bind(window), eskiPrompt = window.prompt.bind(window);
+	const eskiConfirm = window.confirm.bind(window);
 	window.confirm = (m) => eskiConfirm(Dil.metniCevir(m));
-	window.prompt = (m, v) => eskiPrompt(Dil.metniCevir(m), v);
 
 	const VARSAYILAN_FONT = "Times New Roman";
 	const VARSAYILAN_BOYUT = 12;
@@ -51,20 +50,26 @@
 	}
 
 	let bildirimZaman = 0;
-	function bildir(m, hata) {
+	/** dugme: { yazi, fn } verilirse bildirimde düğme çıkar ve bildirim daha uzun kalır. */
+	function bildir(m, hata, dugme) {
 		const b = $("#bildirim");
 		b.textContent = m; b.className = hata ? "hata" : ""; b.hidden = false;
+		if (dugme) b.append(el("button", { onclick: () => { b.hidden = true; dugme.fn(); } }, dugme.yazi));
 		clearTimeout(bildirimZaman);
-		bildirimZaman = setTimeout(() => (b.hidden = true), hata ? 6000 : 2600);
+		bildirimZaman = setTimeout(() => (b.hidden = true), dugme ? 12000 : hata ? 6000 : 2600);
 	}
 
 	/** Diyalog ayarları: belgenin kendi ayarları, yoksa varsayılanlar (karakterler hep belgeden de toplanır). */
-	const ayar = () => Object.assign(C.ayarBirlestir((D.belge && D.belge.diyalogAyari) || null), { karakterler: karakterler() });
-	function karakterler() {
-		const kendi = D.belge && D.belge.diyalogAyari && D.belge.diyalogAyari.karakterler;
-		const set = new Set([...(kendi || []), ...(D.belge && D.belge.karakterler || [])]);
-		if (D.belge) for (const b of Object.values(D.belge.diyaloglar)) for (const k of C.karakterleriBul(C.belgeOku(b.metin))) set.add(k);
-		return [...set];
+	const ayar = () => Object.assign(C.ayarBirlestir((D.belge && D.belge.diyalogAyari) || null), { karakterler: karakterler() }, belgeBilgisi());
+	const karakterler = () => [...belgeBilgisi().karakterSayilari.keys()];
+	/** Uyarıların baktığı bütün belge bilgisi (konuşanlar, atanan değişkenler, diyaloglar arası geçişler); metinler değişince yenilenir. */
+	let bilgi = null;
+	function belgeBilgisi() {
+		const kendi = D.belge ? [...((D.belge.diyalogAyari && D.belge.diyalogAyari.karakterler) || []), ...(D.belge.karakterler || [])] : [];
+		const bolumler = D.belge ? Object.entries(D.belge.diyaloglar).map(([id, b]) => ({ id, ad: b.ad, metin: b.metin })) : [];
+		const iz = JSON.stringify([kendi, bolumler, D.belge && D.belge.diyalogAyari && D.belge.diyalogAyari.degisken_oneki]);
+		if (!bilgi || bilgi.iz !== iz) bilgi = { iz, deger: window.Kontrol.belgeBilgisi(bolumler, C.ayarBirlestir((D.belge && D.belge.diyalogAyari) || null), kendi, !!(D.belge && D.belge.diyalogAyari && (D.belge.diyalogAyari.karakterler || []).length)) };
+		return bilgi.deger;
 	}
 
 	// --- Kurulum: yedek klasörleri ---------------------------------------------------
@@ -122,17 +127,28 @@
 			const es = $("#eski-surumler");
 			es.innerHTML = "";
 			const liste = D.ad ? await masa.eskiSurumler(D.ad) : [];
-			if (!liste.length) es.append(el("p", { class: "kucuk" }, "Henüz eski sürüm yok. Belgeyi her kaydettiğinde (dakikada en fazla bir) yedeklere bir sürüm eklenir; son 10 tanesi tutulur."));
+			if (!liste.length) es.append(el("p", { class: "kucuk" }, "Henüz eski sürüm yok. Belge kaydedildikçe yedeklere sürüm eklenir: son 10 sürüm, son bir gün için saatte bir, son bir ay için günde bir tutulur."));
 			// Aynı sürüm her yedek klasöründe ayrı durur: bir kez göster
 			const gorulen = new Set();
 			for (const s of liste) {
 				if (gorulen.has(s.ad)) continue;
 				gorulen.add(s.ad);
-				es.append(el("button", { title: "Şimdiki hâlle karşılaştır", onclick: () => surumKarsilastir(s, dlg) }, s.ad));
+				es.append(el("button", { title: "Şimdiki hâlle karşılaştır", onclick: () => surumKarsilastir(s, dlg) }, surumZamani(s.ad)));
 			}
 		};
 		await ciz();
 		dlg.showModal();
+	}
+
+	/** "Orman (2026-12-26 21.40)" → "Bugün 21:40", "Dün 21:40", "24 Ara 21:40" */
+	function surumZamani(ad) {
+		const m = /\((\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\)$/.exec(ad);
+		if (!m) return ad;
+		const d = new Date(+m[1], m[2] - 1, +m[3]), bugun = new Date(), dun = new Date();
+		dun.setDate(dun.getDate() - 1);
+		const gun = d.toDateString() === bugun.toDateString() ? t("Bugün") : d.toDateString() === dun.toDateString() ? t("Dün")
+			: d.toLocaleDateString(Dil.kod() === "tr" ? "tr-TR" : "en-GB", Object.assign({ day: "numeric", month: "short" }, d.getFullYear() !== bugun.getFullYear() ? { year: "numeric" } : {}));
+		return `${gun} ${m[4]}:${m[5]}`;
 	}
 
 	/** Belgenin bağlantısız kopyası: diyaloglar oyun dosyasına bağlı değil, Kaydet… yerlerine yazılmaz. */
@@ -213,6 +229,7 @@
 		kap.innerHTML = "";
 		const gorunen = liste.filter((b) => !ara || b.ad.toLocaleLowerCase("tr").includes(ara));
 		if (!gorunen.length) kap.append(el("p", { class: "kucuk", style: "padding: 0 8px" }, liste.length ? "Bulunamadı." : "Henüz belge yok."));
+		cumleAra();
 		for (const b of gorunen) {
 			kap.append(el("div", { class: "belge-oge" + (b.ad === D.ad ? " secili" : ""), title: b.ad, onclick: () => ac(b.ad) },
 				el("span", { class: "ad" }, b.ad),
@@ -227,6 +244,26 @@
 					if (!D.ad) { const s = sekme.liste()[0] || (liste[0] && liste[0].ad); if (s) await ac(s); else await yeniBelge(); }
 				} }, "×")));
 		}
+	}
+
+	/** Soldaki arama kutusu: adların altında, yazının geçtiği cümleler (bütün belgelerde). */
+	let aramaZamani = 0, aramaSirasi = 0, arananYazi = "";
+	function cumleAra() {
+		const q = $("#ara").value.trim(), kap = $("#ara-sonuc");
+		if (q === arananYazi) return; // liste kayıt yüzünden yenilendi
+		arananYazi = q;
+		clearTimeout(aramaZamani);
+		const benim = ++aramaSirasi;
+		if (q.length < 2) { kap.hidden = true; kap.innerHTML = ""; return; }
+		aramaZamani = setTimeout(async () => {
+			const sonuc = await tarif.yazida(q);
+			if (benim !== aramaSirasi) return;
+			kap.hidden = !sonuc.length;
+			kap.replaceChildren(el("h3", null, t("Yazıda geçen yerler")), ...sonuc.map((s) => {
+				const o = window.TarifAra.ozetle(s.parca.yazi.replace(/\n/g, " · "), s.isaretler, 90);
+				return el("button", { onclick: () => tarif.sonucaGit(s) }, o.basta ? "…" : "", tarif.vurgulu(o.yazi, o.isaretler), o.sonda ? "…" : "", el("small", null, (s.parca.belge !== D.ad ? s.parca.belge + " · " : "") + (s.parca.tur === "kagit" ? t("Yazı") : s.parca.diyalogAd)));
+			}));
+		}, 200);
 	}
 
 	// --- Açma / kaydetme ---------------------------------------------------------------
@@ -265,10 +302,12 @@
 		listeyiCiz();
 		anahatCiz();
 		bolumleriDoldur();
-		baglantiIzle();
 		const ilk = Object.keys(D.belge.diyaloglar)[0];
 		if (ilk) bolumAc(ilk, false); else panel.bos();
 		sekme.acildi(ad, onceki);
+		await baglantilariDenetle();
+		if (D.ad !== ad) return;
+		baglantiIzle();
 		ortakIzle();
 		ortakDenetle();
 	}
@@ -291,6 +330,7 @@
 		// Yazılmakta olan değişiklik varsa karşılaştırmayı kayıt yapar
 		const mesgul = () => D.ad !== ad || D.kirli || !!kaydediliyor;
 		let alindi = false;
+		const once = { icerik: icerikAl(), diyaloglar: JSON.parse(JSON.stringify(D.belge.diyaloglar)) };
 		for (const d of [...(D.belge.disKopyalar || [])]) {
 			if (mesgul()) return;
 			const r = await masa.disDurum(ad, d, D.belge);
@@ -311,7 +351,9 @@
 		// Belgenin başka ortak dosyaları da varsa yeni hâl onlara da gitsin
 		for (const d of [...(D.belge ? D.belge.disKopyalar : [])]) if (!mesgul()) await masa.disYaz(ad, d, D.belge);
 		await listeyiYenile();
-		bildir(t("Belge ortak dosyada değişti; yeni hâli alındı."));
+		if (!D.belge) return;
+		const sonra = { icerik: icerikAl(), diyaloglar: JSON.parse(JSON.stringify(D.belge.diyaloglar)) };
+		bildir(t("Belge ortak dosyada değişti; yeni hâli alındı."), false, { yazi: t("Neler değişti?"), fn: () => araclar.farkGoster(t("Neler değişti?"), t("Önceki hâl"), t("Yeni hâl"), once, sonra) });
 	}
 
 	/** Açık belgenin içeriğini ortak dosyadakiyle değiştirir. Bu bilgisayardaki dosya bağlantıları kalır. */
@@ -374,7 +416,8 @@
 	/** Belge hem burada hem ortak dosyada değişmiş: hangisi kalsın? Öteki ayrı bir belge olarak saklanır. */
 	async function ortakCakisma(dosya, disaridaki) {
 		const ad = D.ad;
-		const al = confirm(t("“{ad}” hem burada hem ortak dosyada değişmiş.\n\nTamam: ortak dosyadaki hâlini al.\nİptal: buradaki hâlini ortak dosyaya yaz.\n\nÖteki hâl ayrı bir belge olarak saklanır.", { ad }));
+		const al = await araclar.sor(t("İki yerde birden değişmiş"), t("“{ad}” hem burada hem ortak dosyada değişmiş. Hangisi kalsın?\nÖteki hâl ayrı bir belge olarak saklanır.", { ad }),
+			t("Ortak dosyadaki"), t("Buradaki"), { yazi: t("Farkları göster"), fn: () => araclar.farkGoster(t("Farklar"), t("Buradaki"), t("Ortak dosyadaki"), { icerik: icerikAl(), diyaloglar: D.belge.diyaloglar }, disaridaki) });
 		const yedekAd = await masa.yeniAd(ad + (al ? t(" (buradaki hâl)") : t(" (ortak dosyadaki hâl)")));
 		if (al) {
 			const benim = bagsizKopya(Object.assign({}, D.belge, { icerik: icerikAl() }), yedekAd);
@@ -448,6 +491,8 @@
 		try {
 			const ad = await masa.yenidenAdlandir(D.ad, yeni);
 			sekme.adDegisti(D.ad, ad);
+			const klasor = localStorage.getItem(klasorAnahtari(D.ad));
+			if (klasor && ad !== D.ad) { localStorage.setItem(klasorAnahtari(ad), klasor); localStorage.removeItem(klasorAnahtari(D.ad)); }
 			D.ad = null;
 			await listeyiYenile();
 			await ac(ad);
@@ -502,7 +547,7 @@
 		if (!satirlar.length) fig.append(el("div", { class: "dal-satir t-bilgi", style: "--d:0" }, t("Boş diyalog")));
 		const etiketler = window.DugumEtiketleri.hepsi(okunan), gosterilen = new Set();
 		for (const s of satirlar) {
-			const d = el("div", { class: "dal-satir t-" + s.tur, style: `--d:${s.derinlik}`, "data-dugum": s.dugum || "" });
+			const d = el("div", { class: "dal-satir t-" + s.tur + (s.rast ? " rast" : ""), style: `--d:${s.derinlik}`, "data-dugum": s.dugum || "", "data-capraz": s.capraz || null, title: s.capraz ? t("Devamını aç") : s.rast ? t("Rastgele: art arda gelenlerden biri söylenir") : null });
 			for (let k = 0; k < s.derinlik; k++) d.append(el("span", { class: "iplik", style: `left:${k * 22 + 7}px;background:${IPLIK[k % IPLIK.length]}` }));
 			if (s.tur === "konusma") d.append(el("b", null, s.karakter + ": "), s.metin);
 			else d.append(s.metin);
@@ -580,20 +625,41 @@
 		const kap = $("#cutscene-menu");
 		const K2 = window.Cutscene2B;
 		const oge = (ad, fn) => el("button", { onmousedown: (e) => e.preventDefault(), onclick: () => { kap.hidden = true; if (D.belge) fn(); } }, ad);
-		kap.replaceChildren(
-			oge(t("Boş"), () => senaryo.cutsceneEkle()),
+		const not = oge(t("Not olarak yaz"), () => senaryo.notEkle(yeniCutsceneAdi()));
+		not.className = "ana-secenek";
+		not.title = t("Satır türü seçmeden, aklından geçtiği gibi yaz. Yazılmış paragrafları seçip basarsan onlar nota döner.");
+		kap.replaceChildren(not,
+			oge(t("Satır satır (kamera, hareket…)"), () => senaryo.cutsceneEkle()),
 			el("p", { class: "kucuk" }, t("2D şablonlar")),
 			...K2.SABLONLAR.map((s) => oge(t(s.ad), () => { const [a, b] = cutsceneKisileri(null); senaryo.cutsceneEkle(K2.sablonSatirlari(s.id, a, b, Dil.kod()), t(s.ad)); })));
 		kap.hidden = !kap.hidden;
+	}
+
+	/** "Sahne 3": kâğıttaki cutscene sayısına göre sıradaki ad. */
+	const yeniCutsceneAdi = () => t("Sahne {n}", { n: kagit.querySelectorAll("p.sn-cutscene").length + 1 });
+
+	/** Not satırlarını kamera, hareket, konuşma… satırlarına ayırır (Ctrl+Z geri alır). */
+	function notuAyir() {
+		const bloklar = senaryo.notBloklari();
+		if (!bloklar.length) return;
+		senaryo.bloklariYaz(bloklar, window.SenaryoCeviri.notuCoz(bloklar.map(duzYazi), senaryo.adlar()));
+		bildir(t("Satırlara ayrıldı. Yanlış olan satıra tıklayıp alttan türünü değiştir. Beğenmezsen Ctrl+Z."));
 	}
 
 	/** İmleç bir cutscene'in içindeyken altta görünen satır türleri; tıklayınca satır o türe döner. */
 	function cutsceneCubugu() {
 		const kap = $("#cutscene-cubugu");
 		const blok = senaryo.imlecBlogu();
-		const tur = blok && window.Senaryo.cutsceneBasi(blok) ? window.Senaryo.turu(blok) : null;
+		const tur = blok && (window.Senaryo.cutsceneBasi(blok) || window.Senaryo.turu(blok) === "not") ? window.Senaryo.turu(blok) : null;
 		kap.hidden = !tur;
 		if (!tur) return;
+		if (tur === "not") {
+			// Serbest not: tür düğmeleri yok, yalnız yaz
+			kap.replaceChildren(el("span", { class: "nasil" }, t("Aklından geçtiği gibi yaz. Enter: yeni satır. Boş satırda Enter: çık.")),
+				blok.textContent.trim() || senaryo.notBloklari().length > 1 ? el("button", { title: t("Notu kamera, hareket, ses ve konuşma satırlarına kendiliğinden ayırır"), onmousedown: (e) => e.preventDefault(), onclick: notuAyir }, t("Satırlara ayır")) : "");
+			cubukArkasindaKalmasin(blok);
+			return;
+		}
 		const K = window.Kisayollar;
 		const adlar = { kamera: t("Kamera"), hareket: t("Hareket"), eylem: t("Eylem"), karakter: t("Karakter"), parantez: t("Parantez"), diyalog: t("Diyalog"), efekt: t("Efekt"), ses: t("Ses"), bekle: t("Bekle"), gecis: t("Geçiş"), sahne: t("Sahne") };
 		// Boş satırda (ya da hazır bir ifade seçiliyken) 2D için hazır ifadeler
@@ -606,7 +672,11 @@
 			...Object.entries(adlar).map(([k, ad]) => el("button", { class: k === tur ? "aktif" : "", disabled: tur === "cutscene", onmousedown: (e) => e.preventDefault(), onclick: () => paragrafTuru("sn-" + k) },
 				ad, K.al("sn-" + k) ? el("kbd", null, K.goster(K.al("sn-" + k), "tus")) : null)),
 			el("span", { class: "nasil" }, tur === "cutscene" ? t("Cutscene'in adını yaz, Enter'a bas.") : t("Enter: yeni satır. Tab: türü değiştir. Boş eylemde Enter: çık.")));
-		// Yazılan satır çubuğun arkasında kalmasın
+		cubukArkasindaKalmasin(blok);
+	}
+	/** Yazılan satır alttaki çubuğun arkasında kalmasın. */
+	function cubukArkasindaKalmasin(blok) {
+		const kap = $("#cutscene-cubugu");
 		const tasan = blok.getBoundingClientRect().bottom + 12 - kap.getBoundingClientRect().top;
 		if (getSelection().isCollapsed && tasan > 0 && blok.offsetHeight < 300) $("#masa").scrollTop += tasan;
 	}
@@ -630,14 +700,13 @@
 		const ogeler = bloklar.filter((b) => window.Senaryo.turu(b)).map((b) => ({ tur: window.Senaryo.turu(b), metin: duzYazi(b) }));
 		if (!ogeler.length) { bildir("Önce senaryo paragraflarını seç.", true); return; }
 		const id = yeniId();
-		const n = Object.keys(D.belge.diyaloglar).length + 1;
 		const cs = ogeler.find((o) => o.tur === "cutscene" && o.metin.trim());
-		D.belge.diyaloglar[id] = { ad: cs ? cs.metin.trim() : t("Diyalog {n}", { n }), metin: window.SenaryoCeviri.diyalogaCevir(ogeler, karakterler(), ayar()), konum: {}, disDosya: null };
+		D.belge.diyaloglar[id] = { ad: yeniDiyalogAdi(cs && cs.metin.trim()), metin: window.SenaryoCeviri.diyalogaCevir(ogeler, karakterler(), ayar()), konum: {}, disDosya: null };
 		// Yeni karakterler listeye girsin
 		const bilinen = karakterler().map((a) => a.toLocaleLowerCase("tr"));
 		for (const o of ogeler) {
 			const ad = o.tur === "karakter" && o.metin.replace(/:+$/, "").trim();
-			if (ad && !bilinen.includes(ad.toLocaleLowerCase("tr"))) { D.belge.karakterler = [...(D.belge.karakterler || []), ad]; bilinen.push(ad.toLocaleLowerCase("tr")); }
+			if (ad && !bilinen.includes(ad.toLocaleLowerCase("tr")) && !C.benzerKarakter(ad, belgeBilgisi().karakterSayilari)) { D.belge.karakterler = [...(D.belge.karakterler || []), ad]; bilinen.push(ad.toLocaleLowerCase("tr")); }
 		}
 		// Ctrl+Z ile geri alınabilsin diye kâğıt değişikliği execCommand ile
 		const r = document.createRange();
@@ -655,7 +724,16 @@
 		bolumAc(id);
 		anahatCiz();
 		kirlendi();
-		bildir("Senaryo diyaloğa çevrildi. Seçenekleri sağdaki panelden ekleyebilirsin.");
+		if (oyunKlasoru()) dosyayaBagla(id);
+		const kalan = C.belgeOku(D.belge.diyaloglar[id].metin).satirlar.filter((s) => s.tur === "yorum" && window.Kontrol.NOT_KALAN.test(String(s.metin).trim())).length;
+		bildir(kalan ? t("Diyaloğa çevrildi. {n} cutscene satırı oyunda komut olmadığı için not olarak kaldı (Ayarlar > Cutscene komutları).", { n: kalan }) : "Senaryo diyaloğa çevrildi. Seçenekleri sağdaki panelden ekleyebilirsin.");
+	}
+
+	/** Belgede başka diyaloğun kullanmadığı ad: verilen ad ya da "Diyalog 3". */
+	function yeniDiyalogAdi(istenen) {
+		const var_ = new Set(Object.values(D.belge.diyaloglar).map((b) => C.tanimlayici(b.ad)));
+		if (istenen && !var_.has(C.tanimlayici(istenen))) return istenen;
+		for (let n = istenen ? 2 : Object.keys(D.belge.diyaloglar).length + 1; ; n++) { const ad = istenen ? istenen + " " + n : t("Diyalog {n}", { n }); if (!var_.has(C.tanimlayici(ad))) return ad; }
 	}
 
 	/** Açık diyaloğu (seçeneksiz, düz akıyorsa) kâğıtta senaryo paragraflarına çevirir. */
@@ -699,11 +777,10 @@
 	function diyalogEkle() {
 		if (!D.belge) return;
 		const id = yeniId();
-		const n = Object.keys(D.belge.diyaloglar).length + 1;
 		const kisi = karakterler()[0];
 		D.belge.diyaloglar[id] = {
-			ad: t("Diyalog {n}", { n }),
-			metin: kisi ? `~ baslangic\n${kisi}: \n=> END\n` : "~ baslangic\n" + t("İlk cümleyi buraya yaz.") + "\n=> END\n",
+			ad: yeniDiyalogAdi(),
+			metin: kisi ? `~ baslangic\n${kisi}: \n=> END\n` : "~ baslangic\n=> END\n",
 			konum: {}, disDosya: null,
 		};
 		const fig = el("figure", { class: "dal-blok", "data-id": id, contenteditable: "false" });
@@ -723,11 +800,25 @@
 		bolumAc(id);
 		anahatCiz();
 		kirlendi();
+		if (oyunKlasoru()) dosyayaBagla(id);
+		panel.satiraOdaklan(); // hemen yazılabilsin
 	}
 
 	// --- Sağ panel --------------------------------------------------------------------
 
 	const portreOnbellek = new Map();
+	/** Portre: <klasör>/<karakter>_<ifade>.png, yoksa _normal.png. */
+	async function portreBul(karakter, ifade) {
+		const klasor = D.belge && D.belge.diyalogAyari && D.belge.diyalogAyari.portre_klasoru;
+		if (!klasor) return null;
+		for (const i of [ifade || "normal", "normal"]) {
+			const dosya = `${C.dosyaAdi(karakter)}_${i}.png`;
+			const k = klasor + "|" + dosya;
+			if (!portreOnbellek.has(k)) portreOnbellek.set(k, await masa.portreOku(klasor, dosya).catch(() => null));
+			if (portreOnbellek.get(k)) return portreOnbellek.get(k);
+		}
+		return null;
+	}
 	const panel = new window.DalPaneli($("#panel"), {
 		ayar,
 		karakterler,
@@ -740,18 +831,19 @@
 		bildir,
 		diyalogEkle: () => diyalogEkle(),
 		tumMetin: () => (D.belge ? Object.values(D.belge.diyaloglar).map((b) => b.metin).join("\n") : ""),
-		/** Portre: <klasör>/<karakter>_<ifade>.png, yoksa _normal.png. */
-		portre: async (karakter, ifade) => {
-			const klasor = D.belge && D.belge.diyalogAyari && D.belge.diyalogAyari.portre_klasoru;
-			if (!klasor) return null;
-			for (const i of [ifade || "normal", "normal"]) {
-				const dosya = `${C.dosyaAdi(karakter)}_${i}.png`;
-				const k = klasor + "|" + dosya;
-				if (!portreOnbellek.has(k)) portreOnbellek.set(k, await masa.portreOku(klasor, dosya).catch(() => null));
-				if (portreOnbellek.get(k)) return portreOnbellek.get(k);
-			}
-			return null;
-		},
+		portre: portreBul,
+		// Diyaloglar arası: bölme, birleştirme, geçişler
+		bol: (satir) => bolme.bol(satir),
+		birlestir: (a, b) => bolme.birlestir(a, b),
+		ozelGeriAl: () => bolme.geriAl(),
+		diyalogAc: (id) => bolumAc(id),
+		caprazAc: (h) => caprazAc(h),
+		caprazDegisti: () => ithalatlariDuzelt(),
+		dugumAdiDegisti: (eski, yeni) => bolme.dugumAdiDegisti(eski, yeni),
+		metinAl: (id) => (D.belge.diyaloglar[id] || { metin: "" }).metin,
+		digerDiyaloglar: () => kagitSirasi().filter((id) => id !== D.bolum).map((id) => { const b = D.belge.diyaloglar[id], g = C.girisler(C.belgeOku(b.metin))[0]; return g && { ad: b.ad, hedef: C.tanimlayici(b.ad) + "/" + g.ad }; }).filter(Boolean),
+		/** "Ayrı kişi": ad yazarın listesine girer, benzerliği bir daha sorulmaz. */
+		karakterOnayla: (ad) => { D.belge.karakterler = [...new Set([...(D.belge.karakterler || []), ad])]; kirlendi(); },
 		degisince: (bolum, metinDegisti) => {
 			if (!D.belge || !D.bolum) return;
 			D.belge.diyaloglar[D.bolum] = Object.assign(D.belge.diyaloglar[D.bolum], { metin: bolum.metin, konum: bolum.konum });
@@ -762,6 +854,23 @@
 			kirlendi();
 		},
 	});
+
+	const bolme = window.BolIslemleri.kur({ D, kagit, panel, t, ayar, bildir, yeniId, yeniAd: () => yeniDiyalogAdi(), dalBlokCiz, dalBloklariniYenile, bolumleriDoldur, anahatCiz, bolumAc, kirlendi, baglantiyaYaz,
+		dosyayaBagla: (id) => dosyayaBagla(id).then(ithalatlariDuzelt), klasorluMu: () => !!oyunKlasoru() });
+	const araclar = window.Araclar.kur({ D, kagit, masa, el, t, dil: () => Dil.kod(), ayar, bildir, portre: portreBul, kirlendi: () => kirlendi(), duzYazi,
+		aktarilacaklar: () => aktarilacaklar(), aktarimDosyasi: (...a) => aktarimDosyasi(...a),
+		satiraGit: (id, satir) => { $("#aktarim").close(); panelAc(true); if (D.bolum !== id) bolumAc(id); panel.satiraGit(satir); } });
+	window.Seslendir.dil = Dil.kod();
+	window.Seslendir.t = t;
+
+	/** "diyalog_2/dugum": o diyaloğu ve düğümü panelde açar. */
+	function caprazAc(h) {
+		const c = window.Bolme.hedefCoz(h, aktarilacaklar());
+		if (!c) return;
+		panelAc(true);
+		bolumAc(c.id);
+		panel.sec(c.dugum);
+	}
 
 	// --- Bul ve değiştir (arayuz/bul.js) -------------------------------------------------
 	const bul = window.BulDegistir.kur({ kagit, D, panel, ayar, el, bildir, kagitSirasi, bolumAc, panelAc, kirlendi, dalBloklariniYenile, baglantiyaYaz });
@@ -989,6 +1098,13 @@
 		$("#aktarim").querySelectorAll(".aktarim-satir button").forEach((b) => (b.disabled = !bolumler.length));
 		const diller = localStorage.getItem(KIMLIK.kimlik + ":ceviri-dilleri");
 		if (diller !== null) $("#aktarim-diller").value = diller;
+		const sorun = window.Kontrol.sorunlar(bolumler, ayar()).filter((x) => x.seviye !== "bilgi");
+		$("#aktarim-sorun").textContent = !bolumler.length ? "" : sorun.length ? t("⚠️ {n} sorun var; aktarmadan önce bak.", { n: sorun.length }) : t("Sorun yok ✓");
+		const fark = araclar.aktarimdanBeri();
+		$("#aktarim-son").hidden = !fark;
+		if (fark) $("#aktarim-son-bilgi").textContent = t("Son aktarımdan ({zaman}) beri: {y} yeni, {d} değişen, {s} silinen cümle", { zaman: new Date(fark.zaman).toLocaleString(Dil.kod() === "tr" ? "tr-TR" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), y: fark.yeni.length, d: fark.degisen.length, s: fark.silinen.length });
+		$("#oyun-klasoru").textContent = oyunKlasoru() ? t("Bağlı klasör: {klasor}", { klasor: oyunKlasoru() }) : "";
+		$("#btn-klasor-birak").hidden = !oyunKlasoru();
 		$("#aktarim-kaynak-dil").value = localStorage.getItem(KIMLIK.kimlik + ":kaynak-dil") || Dil.kod();
 		if (!$("#aktarim").open) $("#aktarim").showModal();
 	}
@@ -996,6 +1112,7 @@
 	async function aktarimDosyasi(ad, metin, tur, mesaj) {
 		try {
 			const d = await masa.metinKaydet(ad, metin, tur);
+			if (d && tur !== "html" && tur !== "txt") araclar.aktarildi();
 			if (d) { bildir(mesaj); masa.dosyayiGoster(d); }
 			return d;
 		} catch (e) { bildir(t("Kaydedilemedi: {hata}", { hata: e.message }), true); return null; }
@@ -1025,6 +1142,27 @@
 			if (A.cevrilecekSatirlar(bolumler, ayar()).some((s) => !s.kimlik) && !confirm(t("Bazı satırların çeviri kimliği yok; onların anahtarı yazının kendisi olur ve yazı değişince çevirisi kaybolur. Yine de devam edilsin mi? (Önce “Satırlara çeviri kimliği ver” daha iyi.)"))) return;
 			await aktarimDosyasi(D.ad + " - " + t("çeviri"), A.ceviriTablosu(bolumler, ayar(), kaynak, diller), "csv", t("Çeviri tablosu kaydedildi."));
 		});
+		$("#btn-ceviri-guncelle").addEventListener("click", async () => {
+			await kaydet();
+			try {
+				const eski = await masa.tabloAc();
+				if (eski === null) return;
+				const kaynak = $("#aktarim-kaynak-dil").value.trim() || Dil.kod();
+				const r = A.ceviriGuncelle(eski, aktarilacaklar(), ayar(), kaynak, $("#aktarim-diller").value.split(/[,;\s]+/).map((x) => x.trim()).filter((x) => x && x !== kaynak));
+				if (!r) return bildir(t("Bu dosya bir çeviri tablosu değil (ilk sütun “keys” olmalı)."), true);
+				const d = await masa.tabloYaz(r.metin);
+				araclar.aktarildi();
+				aktarimGoster();
+				bildir(t("Tablo güncellendi: {y} yeni, {d} değişen, {s} artık belgede olmayan satır. Eski çeviriler duruyor.", { y: r.yeni, d: r.degisen, s: r.olmayan }));
+				masa.dosyayiGoster(d);
+			} catch (e) { bildir(t("Kaydedilemedi: {hata}", { hata: e.message }), true); }
+		});
+		$("#btn-aktarim-kontrol").addEventListener("click", () => araclar.kontrolGoster());
+		$("#btn-aktarim-fark").addEventListener("click", () => araclar.aktarimFarkiGoster());
+		$("#btn-gelistirici").addEventListener("click", async () => { await kaydet(); await araclar.ozetKaydet(); });
+		$("#btn-html").addEventListener("click", async () => { await kaydet(); await araclar.htmlKaydet(); });
+		$("#btn-hepsini-bagla").addEventListener("click", hepsiniBagla);
+		$("#btn-klasor-birak").addEventListener("click", () => { localStorage.removeItem(klasorAnahtari()); aktarimGoster(); bildir(t("Klasör bırakıldı. Bağlı dosyalar bağlı kalır; yeni diyaloglar artık eklenmez.")); });
 		$("#btn-ceviri-al").addEventListener("click", async () => {
 			const dil = $("#aktarim-al-dil").value.trim();
 			if (!dil) { bildir(t("Hangi dilin sütunu alınacak? Dil kutusuna yaz (ör. en)."), true); $("#aktarim-al-dil").focus(); return; }
@@ -1056,7 +1194,7 @@
 			if (!gruplar.length) { bildir(t("Seslendirilecek bir replik yok."), true); return; }
 			try {
 				const d = await masa.seslendirmeWord(D.ad, gruplar, { ifade: t("İfade"), kimlik: t("Kimlik"), dosya: t("Ses dosyası") });
-				if (d) { bildir(t("Seslendirme senaryosu kaydedildi.")); masa.dosyayiGoster(d); }
+				if (d) { araclar.aktarildi(); bildir(t("Seslendirme senaryosu kaydedildi.")); masa.dosyayiGoster(d); }
 			} catch (e) { bildir(t("Kaydedilemedi: {hata}", { hata: e.message }), true); }
 		});
 		for (const [dugme, tur, yaz, ad] of [["#btn-ink", "ink", A.inkYaz, "Ink"], ["#btn-yarn", "yarn", A.yarnYaz, "Yarn Spinner"]]) {
@@ -1123,7 +1261,10 @@
 		const a = ayar();
 		const kendi = Object.assign({}, D.belge.diyalogAyari || {});
 		const liste = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
-		$("#da-karakterler").value = (kendi.karakterler || karakterler()).join(", ");
+		// Yazım hatası gibi duran adlar listeye kendiliğinden girmesin
+		$("#da-karakterler").value = (kendi.karakterler || karakterler().filter((k) => !C.benzerKarakter(k, a.karakterSayilari))).join(", ");
+		$("#da-enuzun").value = kendi.en_uzun || "";
+		$("#da-cumleler").value = window.Cutscene2B.kaliplariYaz(kendi.cumle_komutlari, Dil.kod());
 		$("#da-ifadeler").value = a.ifadeler.join(", ");
 		$("#da-onek").value = a.degisken_oneki;
 		let portre = kendi.portre_klasoru || null;
@@ -1143,6 +1284,8 @@
 				if (j.ifadeler) $("#da-ifadeler").value = j.ifadeler.join(", ");
 				if (j.degisken_oneki) $("#da-onek").value = j.degisken_oneki;
 				if (j.komutlar) komutlar = j.komutlar;
+				if (j.en_uzun) $("#da-enuzun").value = j.en_uzun;
+				if (Array.isArray(j.cutscene_komutlari)) $("#da-cumleler").value = j.cutscene_komutlari.join("\n");
 				if (j.portre_klasoru_tam) portre = j.portre_klasoru_tam;
 				kendi.yonler = j.yonler || kendi.yonler;
 				kendi.kosullar = j.kosullar || kendi.kosullar;
@@ -1152,11 +1295,15 @@
 		};
 		$("#da-iptal").onclick = () => dlg.close();
 		$("#da-tamam").onclick = () => {
+			const { kaliplar, bozuk } = window.Cutscene2B.kaliplariOku($("#da-cumleler").value);
+			if (bozuk.length) { bildir(t("Bu satır anlaşılmadı: “{satir}”. Örnek: efekt: Ekran titrer = titre()", { satir: bozuk[0] }), true); $("#da-cumleler").focus(); return; }
 			D.belge.diyalogAyari = Object.assign(kendi, {
 				karakterler: liste($("#da-karakterler").value),
 				ifadeler: liste($("#da-ifadeler").value),
 				degisken_oneki: $("#da-onek").value.trim() || "hikaye",
 				portre_klasoru: portre,
+				en_uzun: Math.max(0, parseInt($("#da-enuzun").value, 10) || 0) || null,
+				cumle_komutlari: kaliplar,
 			});
 			if (komutlar) D.belge.diyalogAyari.komutlar = komutlar;
 			portreOnbellek.clear();
@@ -1247,7 +1394,12 @@
 		const kap = $("#anahat");
 		kap.innerHTML = "";
 		let say = 0;
+		const ipucu = t("Tıkla: git. Sürükle: altındakilerle birlikte taşı.");
+		const eskiSay = () => { const a = kap.lastElementChild; if (a && !a._oge) { a._oge = simdiki; a.title = ipucu; } };
+		let simdiki = null;
 		for (const e of kagit.children) {
+			eskiSay();
+			simdiki = e;
 			if (/^H[1-3]$/.test(e.tagName) && e.textContent.trim()) {
 				kap.append(el("a", { class: e.tagName.toLowerCase(), onclick: () => e.scrollIntoView({ behavior: "smooth", block: "start" }) }, e.textContent.trim()));
 				say++;
@@ -1262,6 +1414,7 @@
 				say++;
 			}
 		}
+		eskiSay();
 		if (!say) kap.append(el("p", { class: "kucuk", style: "margin: 0 8px" }, "Başlıklar ve diyaloglar burada listelenir."));
 	}
 
@@ -1427,6 +1580,99 @@
 		$("#bagla-bilgi").textContent = bagli ? "Bağlı: " + b.disDosya + " — burada değişince oraya yazılır, dosya başka yerde değişince buraya gelir." : "Bu diyalog bir dosyaya bağlı değil.";
 	}
 
+	// Bağlı dosyanın en son bildiğimiz hâlinin izi: uygulama kapalıyken hangi tarafın değiştiği bundan anlaşılır
+	const baglantiIzi = (metin) => { let a = 5381, b = 52711; for (let i = 0; i < metin.length; i++) { const c = metin.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31 + c) | 0; } return metin.length + "." + (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+	const izAnahtari = (dosya) => KIMLIK.kimlik + ":bagli:" + dosya.toLowerCase();
+	const izSakla = (dosya, metin) => localStorage.setItem(izAnahtari(dosya), baglantiIzi(metin));
+
+	/** Belge açılınca: bağlı dosyalar kapalıyken değişmişse yeni hâli alınır; iki taraf da değiştiyse sorulur. */
+	async function baglantilariDenetle() {
+		const ad = D.ad;
+		for (const [id, b] of Object.entries(D.belge.diyaloglar)) {
+			if (!b.disDosya) continue;
+			const disk = await masa.baglantiOku(b.disDosya).catch(() => null);
+			if (D.ad !== ad || !D.belge.diyaloglar[id]) return;
+			if (disk === null) continue; // dosya yok: ilk yazışta sorulur
+			const iz = localStorage.getItem(izAnahtari(b.disDosya));
+			if (disk === b.metin) izSakla(b.disDosya, disk);
+			else if (iz === baglantiIzi(disk)) await baglantiyiSimdiYaz(id, true);
+			else if (iz === baglantiIzi(b.metin)) disaridakiniAl(id, disk);
+			else if (await araclar.sor(t("Bağlı dosya farklı"), t("“{ad}” diyaloğu ile bağlı olduğu dosyanın içi farklı. Hangisi kalsın?", { ad: b.ad }) + "\n" + b.disDosya, t("Dosyadaki"), t("Buradaki"),
+				{ yazi: t("Farkları göster"), fn: () => araclar.farkGoster(t("Farklar"), t("Buradaki"), t("Dosyadaki"), { diyaloglar: { x: b } }, { diyaloglar: { x: { ad: b.ad, metin: disk } } }) })) disaridakiniAl(id, disk);
+			else await baglantiyiSimdiYaz(id, true);
+			if (D.ad !== ad) return;
+		}
+	}
+
+	// Bütün diyalogların bağlandığı oyun klasörü (bu bilgisayara özgüdür, belgeye yazılmaz)
+	const klasorAnahtari = (ad = D.ad) => KIMLIK.kimlik + ":oyun-klasoru:" + ad;
+	const oyunKlasoru = () => (D.ad ? localStorage.getItem(klasorAnahtari()) : null);
+
+	/** Diyaloğu oyun klasöründe kendi dosyasına bağlar. Dosya var ve farklıysa sorar. Dönüş: bağlandı mı. */
+	async function dosyayaBagla(id) {
+		const b = D.belge.diyaloglar[id], klasor = oyunKlasoru();
+		if (!b || b.disDosya || !klasor || !(await masa.klasorVar(klasor))) return false;
+		const kullanilan = new Set(Object.values(D.belge.diyaloglar).map((x) => x.disDosya && x.disDosya.toLowerCase()));
+		let dosya = await masa.yolBirlestir(klasor, C.tanimlayici(b.ad) + ".dialogue");
+		for (let n = 2; kullanilan.has(dosya.toLowerCase()); n++) dosya = await masa.yolBirlestir(klasor, C.tanimlayici(b.ad) + "_" + n + ".dialogue");
+		const disk = await masa.baglantiOku(dosya);
+		if (disk !== null && disk !== b.metin) {
+			const al = await araclar.sor(t("Dosya zaten var"), t("“{dosya}” zaten var ve içi “{ad}” diyaloğundan farklı. Hangisi kalsın?", { dosya: dosya.split(/[\\/]/).pop(), ad: b.ad }), t("Dosyadaki"), t("Buradaki"),
+				{ yazi: t("Farkları göster"), fn: () => araclar.farkGoster(t("Farklar"), t("Buradaki"), t("Dosyadaki"), { diyaloglar: { x: b } }, { diyaloglar: { x: { ad: b.ad, metin: disk } } }) });
+			if (al) { b.metin = disk; b.konum = {}; if (D.bolum === id) bolumAc(id, false); }
+		}
+		b.disDosya = dosya;
+		await masa.baglantiYaz(dosya, b.metin, true);
+		izSakla(dosya, b.metin);
+		dalBloklariniYenile(id); baglantiDugmesi(); baglantiIzle(); kirlendi();
+		return true;
+	}
+
+	async function hepsiniBagla() {
+		try {
+			const klasor = await masa.oyunKlasoruSec();
+			if (!klasor) return;
+			localStorage.setItem(klasorAnahtari(), klasor);
+			let n = 0;
+			for (const id of kagitSirasi()) if (await dosyayaBagla(id)) n++;
+			const cozulemeyen = await ithalatlariDuzelt();
+			araclar.aktarildi();
+			aktarimGoster();
+			bildir(cozulemeyen ? t("{n} diyalog bağlandı. Klasör bir oyun projesinin içinde olmadığı için diyaloglar arası geçişlerin import yolunu elle düzelt.", { n }) : t("{n} diyalog bağlandı. Yeni diyaloglar da bu klasöre eklenecek.", { n }), !!cozulemeyen);
+		} catch (e) { bildir(t("Bağlanamadı: {hata}", { hata: e.message }), true); }
+	}
+
+	/** Bağlı dosyalar birbirine geçiyorsa oyun için gereken import satırlarını yazar. Dönüş: yolu bulunamayan sayısı. */
+	async function ithalatlariDuzelt() {
+		const B = window.Bolme, ad = D.ad;
+		let cozulemeyen = 0;
+		for (const [id, b] of Object.entries(D.belge.diyaloglar)) {
+			if (!b.disDosya) continue;
+			const gereken = new Map();
+			for (const c of B.caprazlar(b.metin, ayar())) {
+				const h = B.hedefCoz(c.hedef, aktarilacaklar()), x = h && D.belge.diyaloglar[h.id];
+				if (x && x.disDosya) gereken.set(c.hedef.slice(0, c.hedef.indexOf("/")), x.disDosya);
+			}
+			const satirlar = new Map();
+			for (const [takma, dosya] of gereken) {
+				const yol = await masa.projeYolu(dosya);
+				if (!yol) cozulemeyen++;
+				satirlar.set(takma, `import "${yol || "res://" + dosya.split(/[\\/]/).pop()}" as ${takma}`);
+			}
+			if (D.ad !== ad) return cozulemeyen;
+			const bl = C.belgeOku(b.metin, ayar());
+			const benim = new Set(Object.values(D.belge.diyaloglar).map((x) => C.tanimlayici(x.ad)));
+			// Bizim diyaloglarımıza ait import'lar yenilenir, yazarın elle yazdıklarına dokunulmaz
+			const kalan = bl.satirlar.filter((s) => { const m = s.tur === "ham" && /^\s*import\s.*\sas\s+(\S+)\s*$/.exec(s.ham); return !(m && benim.has(m[1]) && (!satirlar.has(m[1]) || s.ham.trim() !== satirlar.get(m[1]))); });
+			const olan = new Set(kalan.filter((s) => s.tur === "ham").map((s) => s.ham.trim()));
+			const eklenecek = [...satirlar.values()].filter((x) => !olan.has(x)).map((x) => Object.assign(C.satirCozumle(x, ayar()), { sonu: bl.eol }));
+			if (!eklenecek.length && kalan.length === bl.satirlar.length) continue;
+			bl.satirlar = [...eklenecek, ...kalan];
+			diyalogMetniDegistir(id, C.belgeYaz(bl));
+		}
+		return cozulemeyen;
+	}
+
 	function baglantiIzle() {
 		if (!D.belge) return;
 		const dosyalar = Object.values(D.belge.diyaloglar).map((b) => b.disDosya).filter(Boolean);
@@ -1446,7 +1692,8 @@
 		const b = D.belge && D.belge.diyaloglar[id];
 		if (!b || !b.disDosya) return;
 		try {
-			const r = await masa.baglantiYaz(b.disDosya, b.metin, !!zorla);
+			const metin = b.metin, r = await masa.baglantiYaz(b.disDosya, metin, !!zorla);
+			if (r && !r.cakisma && !r.silindi) izSakla(b.disDosya, metin);
 			if (r && r.cakisma) {
 				if (confirm(t("“{ad}” bağlı dosyada da değişmiş.\n\nTamam: dosyadaki hâlini al (buradaki son değişiklik gider).\nİptal: buradaki hâlini dosyaya yaz.", { ad: b.ad }))) disaridakiniAl(id, r.disaridaki);
 				else await baglantiyiSimdiYaz(id, true);
@@ -1469,6 +1716,7 @@
 	function disaridakiniAl(id, metin) {
 		const b = D.belge.diyaloglar[id];
 		b.metin = metin;
+		if (b.disDosya) izSakla(b.disDosya, metin);
 		if (D.bolum === id) bolumAc(id, false);
 		dalBloklariniYenile(id);
 		kirlendi();
@@ -1487,7 +1735,8 @@
 			if (al) { b.metin = disaridaki; b.konum = {}; }
 		}
 		b.disDosya = dosya;
-		await masa.baglantiYaz(dosya, b.metin);
+		await masa.baglantiYaz(dosya, b.metin, true); // hangisinin kalacağı az önce soruldu
+		izSakla(dosya, b.metin);
 		bolumAc(D.bolum);
 		dalBloklariniYenile(D.bolum);
 		baglantiIzle();
@@ -1500,7 +1749,8 @@
 		const r = await masa.baglantiDosyasiAc();
 		if (!r) return;
 		const id = yeniId();
-		D.belge.diyaloglar[id] = { ad: r.dosya.split(/[\\/]/).pop().replace(/\.dialogue$/, ""), metin: r.metin, konum: {}, disDosya: r.dosya };
+		D.belge.diyaloglar[id] = { ad: yeniDiyalogAdi(r.dosya.split(/[\\/]/).pop().replace(/\.dialogue$/, "")), metin: r.metin, konum: {}, disDosya: r.dosya };
+		izSakla(r.dosya, r.metin);
 		const fig = el("figure", { class: "dal-blok", "data-id": id, contenteditable: "false" });
 		kagit.append(fig, el("p", null, el("br")));
 		dalBlokCiz(fig);
@@ -1577,13 +1827,41 @@
 		$("#btn-diyalog").addEventListener("click", diyalogEkle);
 		$("#btn-ayrac").addEventListener("click", () => komut("insertHorizontalRule"));
 		$("#bolum-sec").addEventListener("change", (e) => bolumAc(e.target.value));
+		// Diyaloğun adı: ✎ listeyi yazı kutusuna çevirir
+		const adKutusu = $("#bolum-ad");
+		const adBitir = (kaydedilsin) => {
+			if (adKutusu.hidden) return;
+			const id = adKutusu.dataset.id, b = D.belge && D.belge.diyaloglar[id], ad = adKutusu.value.replace(/\s+/g, " ").trim();
+			adKutusu.hidden = true; $("#bolum-sec").hidden = false;
+			if (!kaydedilsin || !b || !ad || ad === b.ad) return;
+			if (Object.entries(D.belge.diyaloglar).some(([x, y]) => x !== id && C.tanimlayici(y.ad) === C.tanimlayici(ad))) return bildir(t("“{ad}” adında bir diyalog zaten var.", { ad }), true);
+			const eski = b.ad;
+			b.ad = ad;
+			bolme.adDegisti(eski, ad);
+			bolumleriDoldur(); dalBloklariniYenile(); anahatCiz(); kirlendi();
+			if (D.bolum) bolumAc(D.bolum, false);
+			ithalatlariDuzelt();
+		};
+		$("#btn-bolum-ad").addEventListener("mousedown", (e) => { if (!adKutusu.hidden) e.preventDefault(); });
 		$("#btn-bolum-ad").addEventListener("click", () => {
+			if (!adKutusu.hidden) return adBitir(true);
 			const b = D.belge && D.belge.diyaloglar[D.bolum];
 			if (!b) return;
-			const ad = prompt("Diyaloğun adı:", b.ad);
-			if (!ad) return;
-			b.ad = ad.trim();
-			bolumleriDoldur(); dalBloklariniYenile(D.bolum); anahatCiz(); kirlendi();
+			adKutusu.dataset.id = D.bolum;
+			adKutusu.value = b.ad;
+			$("#bolum-sec").hidden = true; adKutusu.hidden = false;
+			adKutusu.focus(); adKutusu.select();
+		});
+		adKutusu.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); adBitir(true); } else if (e.key === "Escape") { e.stopPropagation(); adBitir(false); } });
+		adKutusu.addEventListener("blur", () => adBitir(true));
+		$("#btn-kontrol").addEventListener("click", () => araclar.kontrolGoster());
+		$("#btn-istatistik").addEventListener("click", () => araclar.istatistikGoster());
+		$("#btn-oku").addEventListener("mousedown", (e) => e.preventDefault()); // imleç yerinde kalsın
+		$("#btn-oku").addEventListener("click", (e) => {
+			let blok = null;
+			const s = getSelection();
+			if (e.shiftKey && s.rangeCount && kagit.contains(s.anchorNode)) { blok = s.anchorNode; while (blok && blok.parentNode !== kagit) blok = blok.parentNode; }
+			araclar.oku(blok);
 		});
 		$("#btn-kagitta-goster").addEventListener("click", () => { const f = kagit.querySelector(`figure.dal-blok[data-id="${D.bolum}"]`); if (f) f.scrollIntoView({ behavior: "smooth", block: "center" }); });
 		$("#btn-bagla").addEventListener("click", (e) => { e.stopPropagation(); baglantiDugmesi(); $("#bagla-menu").hidden = !$("#bagla-menu").hidden; });
@@ -1627,13 +1905,14 @@
 		// Kâğıt
 		kagit.addEventListener("input", () => { kirlendi(); anahatCizGecikmeli(); });
 		document.addEventListener("selectionchange", durumuGuncelle);
-		window.KutuTasima.kur({ kagit, masa: $("#masa"), tasindi: () => { bolumleriDoldur(); anahatCiz(); kirlendi(); } });
+		window.KutuTasima.kur({ kagit, masa: $("#masa"), tasindi: () => { bolumleriDoldur(); anahatCiz(); kirlendi(); } }).anahatKur($("#anahat"));
 		kagit.addEventListener("click", (e) => {
 			const f = e.target.closest("figure.dal-blok");
 			if (!f) return;
 			panelAc(true);
 			bolumAc(f.dataset.id, false);
 			const satir = e.target.closest(".dal-satir");
+			if (satir && satir.dataset.capraz) return caprazAc(satir.dataset.capraz);
 			if (satir && satir.dataset.dugum) panel.sec(satir.dataset.dugum);
 		});
 		kagit.addEventListener("paste", (e) => {
@@ -1717,6 +1996,6 @@
 		kirlendi();
 	}
 
-	window.Masa = { D, panel, bul, tarif, sekme, acilis, guncellemeBilgisi: () => guncellemeBilgisi, ac, kaydet, farkliKaydet, dosyaAc, diyalogEkle, panelAc, bolumAc, bloklar, yeniBelge, listeyiYenile };
+	window.Masa = { bolme, araclar, D, panel, bul, tarif, sekme, acilis, guncellemeBilgisi: () => guncellemeBilgisi, ac, kaydet, farkliKaydet, dosyaAc, diyalogEkle, panelAc, bolumAc, bloklar, yeniBelge, listeyiYenile };
 	baslat().catch((e) => bildir("Başlatılamadı: " + e.message, true));
 })();

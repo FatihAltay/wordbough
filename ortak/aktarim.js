@@ -205,6 +205,64 @@
 		return csv(satirlar);
 	}
 
+	/**
+	 * Var olan çeviri tablosunu belgenin şimdiki hâline getirir: çeviriler korunur, yeni satırlar eklenir.
+	 * "_durum" sütunu: yeni | yazı değişti (çevirisi gözden geçirilmeli) | belgede yok.
+	 * Dönüş: { metin, yeni, degisen, olmayan } ya da tablo tanınmazsa null.
+	 */
+	function ceviriGuncelle(eskiMetin, bolumler, ayar, dil, hedefDiller) {
+		const eski = csvOku(eskiMetin);
+		const bas = eski[0] || [];
+		if (bas[0] !== "keys") return null;
+		dil = bas.includes(dil) ? dil : bas[1] || dil;
+		const YARDIMCI = ["_karakter", "_diyalog", "_dugum", "_durum"];
+		const diller = [...new Set([...bas.slice(1).filter((x) => x && x !== dil && !YARDIMCI.includes(x)), ...(hedefDiller || []).filter((x) => x !== dil)])];
+		const hucre = (r, ad) => { const i = bas.indexOf(ad); return i < 0 ? "" : r[i] || ""; };
+		const satirlari = new Map(eski.slice(1).filter((r) => r[0]).map((r) => [r[0], r]));
+		const cikti = [["keys", dil, ...diller, ...YARDIMCI]], goruldu = new Set();
+		const say = { yeni: 0, degisen: 0, olmayan: 0 };
+		const DEGISTI = t("yazı değişti"), YENI = t("yeni"), YOK = t("belgede yok");
+		for (const s of cevrilecekSatirlar(bolumler, ayar)) {
+			if (goruldu.has(s.anahtar)) continue;
+			goruldu.add(s.anahtar);
+			const r = satirlari.get(s.anahtar);
+			const cevrilmis = r && diller.some((d) => hucre(r, d).trim());
+			let durum = "";
+			if (!r) { durum = YENI; say.yeni++; }
+			else if (hucre(r, dil) !== s.metin) { say.degisen++; durum = cevrilmis ? DEGISTI : YENI; }
+			else if (hucre(r, "_durum") === DEGISTI) durum = DEGISTI; // çevirmen silene kadar durur
+			cikti.push([s.anahtar, s.metin, ...diller.map((d) => (r ? hucre(r, d) : "")), s.karakter || (s.tur === "secenek" ? t("(seçenek)") : t("(anlatıcı)")), s.diyalog, s.dugum, durum]);
+		}
+		for (const [k, r] of satirlari) {
+			if (goruldu.has(k) || !diller.some((d) => hucre(r, d).trim())) continue; // çevirisi olmayan eski satır atılır
+			say.olmayan++;
+			cikti.push([k, hucre(r, dil), ...diller.map((d) => hucre(r, d)), hucre(r, "_karakter"), hucre(r, "_diyalog"), hucre(r, "_dugum"), YOK]);
+		}
+		return Object.assign({ metin: csv(cikti) }, say);
+	}
+
+	/** Aktarım anındaki satırların kaydı; sonraki aktarımda neyin değiştiğini bulmak için. */
+	const aktarimKaydi = (bolumler, ayar) => cevrilecekSatirlar(bolumler, ayar).map((s) => ({ k: s.kimlik, m: s.metin, a: s.karakter, d: s.diyalog, ...(s.tur === "secenek" ? { s: 1 } : {}) }));
+
+	/** İki kaydın farkı: { yeni, degisen: [{ once, … }], silinen }. Kimliği olan satır yazısı değişse de aynı satırdır. */
+	function aktarimFarki(eski, simdiki) {
+		const anahtar = (x) => (x.k ? "k:" + x.k : "m:" + x.a + "|" + x.d + "|" + x.m);
+		const grupla = (l) => { const m = new Map(); for (const x of l) { const a = anahtar(x); if (!m.has(a)) m.set(a, []); m.get(a).push(x); } return m; };
+		const E = grupla(eski), Y = grupla(simdiki);
+		const sonuc = { yeni: [], degisen: [], silinen: [] };
+		for (const [a, l] of Y) {
+			const e = E.get(a) || [];
+			l.forEach((x, i) => { if (!e[i]) sonuc.yeni.push(x); else if (e[i].m !== x.m || e[i].a !== x.a) sonuc.degisen.push(Object.assign({ once: e[i].m }, x)); });
+		}
+		for (const [a, l] of E) l.slice((Y.get(a) || []).length).forEach((x) => sonuc.silinen.push(x));
+		// Aktarımdan sonra kimlik verilmiş satır yeni sayılmasın
+		for (const x of [...sonuc.yeni]) {
+			const i = x.k ? sonuc.silinen.findIndex((e) => !e.k && e.m === x.m && e.a === x.a && e.d === x.d) : -1;
+			if (i >= 0) { sonuc.silinen.splice(i, 1); sonuc.yeni.splice(sonuc.yeni.indexOf(x), 1); }
+		}
+		return sonuc;
+	}
+
 	/** Seslendirilecek satırlar (konuşma + anlatıcı), karakter adına göre gruplu. Ses dosyası adları eşsizdir. */
 	function seslendirmeListesi(bolumler, ayar, uzanti) {
 		uzanti = uzanti || ".ogg";
@@ -277,10 +335,7 @@
 	// --- Ink / Yarn ----------------------------------------------------------------
 
 	/** Ink ve Yarn'ın kabul ettiği ad: harf, rakam, _ ; rakamla başlamaz. */
-	function tanimlayici(s) {
-		const p = parca(s);
-		return /^[0-9]/.test(p) ? "n_" + p : p;
-	}
+	const tanimlayici = C.tanimlayici;
 
 	// Ink'in ayrılmış sözcükleri: düğüm adı olamaz
 	const AYRILMIS = new Set(["true", "false", "not", "and", "or", "mod", "has", "hasnt", "END", "DONE", "function", "return", "else", "VAR", "CONST", "LIST", "INCLUDE", "EXTERNAL", "temp", "ref", "stopping", "cycle", "shuffle", "once"]);
@@ -324,6 +379,7 @@
 						if (m && !/^@(olay|giris):/.test(m)) basNotlari.push(m);
 						continue;
 					}
+					if (!cur && d.s.tur === "ham" && /^\s*(import|using)\s/.test(d.s.ham)) continue; // Dialogue Manager'ın dosya bildirimleri
 					if (!cur) { cur = { ad: yeniAd(onek + "baslangic"), ogeler: [] }; bolumDugumleri.push(cur); }
 					cur.ogeler.push(d);
 				}
@@ -424,6 +480,21 @@
 					const x = liste[i], s = x.s;
 					if (s.tur === "yorum") { yorumYaz(x, girinti); gez(x.cocuklar, girinti, secimDerinligi); continue; }
 					sonAtlama = false;
+					if (s.rast) {
+						// Art arda "%" satırları: rastgele biri söylenir
+						const grup = [x];
+						while (liste[i + 1] && liste[i + 1].s.rast) grup.push(liste[++i]);
+						if (grup.length > 1) {
+							if (grup.some((g) => g.s.rast !== grup[0].s.rast)) not(t("rastgele cümlelerin ağırlıkları aktarılmadı; hepsi eşit olasılıkla seçilir"));
+							const once = cikti;
+							cikti = [];
+							for (const g of grup) gez([{ ...g, s: { ...g.s, rast: null } }], 0, secimDerinligi);
+							const yazilan = cikti;
+							cikti = once;
+							for (const r of y.rastgele(yazilan)) satirYaz(girinti, r);
+							continue;
+						}
+					}
 					if (s.tur === "konusma" || s.tur === "anlatici") {
 						const etiketler = [];
 						if (s.ifade) etiketler.push(y.etiket("ifade:" + s.ifade));
@@ -497,9 +568,9 @@
 						});
 						satirYaz(girinti, y.kosulSon());
 						sonAtlama = false;
-					} else if (s.tur === "ham" && /^=><\s+\S/.test(String(s.ham || "").trim())) {
+					} else if (s.tur === "cagir") {
 						not(t("dönüşlü atlama (=><): hedef bitince geri dönülmeyebilir; oyunda dene"));
-						satirYaz(girinti, y.donerekAtla(hedefAd(String(s.ham).trim().replace(/^=><\s+/, "").trim(), girinti)));
+						satirYaz(girinti, y.donerekAtla(hedefAd(s.hedef, girinti)));
 						gez(x.cocuklar, girinti + 1, secimDerinligi);
 					} else if (s.tur === "ham" || s.tur === "kosul") {
 						const ham = String(s.ham || "").trim();
@@ -567,6 +638,7 @@
 		kosulBas: () => "{",
 		kosulDal: (tur, kosul) => (tur === "else" ? "- else:" : "- " + kosul + ":"),
 		kosulSon: () => "}",
+		rastgele: (satirlar) => ["{ shuffle:", ...satirlar.map((x) => "\t- " + x), "}"],
 		kosuldaSecenekTunel: true,
 		tunel: (ad) => "-> " + ad + " ->",
 		tunelSonu: "->->",
@@ -609,6 +681,7 @@
 		ata: (ad, v) => "<<set " + ad + " to " + v + ">>",
 		komut: (ad, arglar) => "<<" + ad + (arglar.length ? " " + arglar.map(yarnArguman).join(" ") : "") + ">>",
 		secenek: (_d, yazi, kosul, etiketler) => "-> " + yazi + (kosul ? " <<if " + kosul + ">>" : "") + (etiketler.length ? " " + etiketler.join(" ") : ""),
+		rastgele: (satirlar) => satirlar.map((x) => "=> " + x),
 		toplanma: () => null,
 		kosulBas: () => null,
 		kosulDal: (tur, kosul, k) => (tur === "else" ? "<<else>>" : (k === 0 ? "<<if " : "<<elseif ") + kosul + ">>"),
@@ -641,7 +714,7 @@
 
 	return {
 		kimlikAl, gorunenMetin, secenekCoz, kimlikVer, kullanilanKimlikler,
-		cevrilecekSatirlar, ceviriTablosu, ceviriUygula, csv, csvOku,
+		cevrilecekSatirlar, ceviriTablosu, ceviriGuncelle, ceviriUygula, aktarimKaydi, aktarimFarki, csv, csvOku,
 		seslendirmeListesi, seslendirmeCsv,
 		inkYaz, yarnYaz, tanimlayici,
 	};

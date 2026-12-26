@@ -112,6 +112,21 @@ test("\"a\" kaydedilince \"a (2)\" belgesinin eski sürümleri silinmez ve karı
 	assert.equal(depo.eskiSurumler("a (2)").length, 5);
 });
 
+test("eski sürümler: son 10, son bir günde saatte bir, son bir ayda günde bir", () => {
+	const { atilacakSurumler, zamanAdi } = require("../ana/depo.js");
+	const simdi = new Date(2026, 5, 15, 12, 0), ad = (dk) => `a (${zamanAdi(new Date(simdi - dk * 60000))})${UZANTI}`;
+	// İki gün boyunca her 5 dakikada bir, ondan önceki 60 gün için günde iki sürüm
+	const adlar = [];
+	for (let d = 0; d < 2880; d += 5) adlar.push(ad(d));
+	for (let g = 2; g < 60; g++) adlar.push(ad(g * 1440 + 10), ad(g * 1440 + 300));
+	adlar.sort();
+	const at = new Set(atilacakSurumler(adlar, simdi)), kalan = adlar.filter((x) => !at.has(x));
+	assert.deepEqual(kalan.slice(-10), adlar.slice(-10));
+	assert.ok(kalan.length > 55 && kalan.length < 70, String(kalan.length));
+	assert.ok(kalan.includes(ad(1440 * 20 + 10)) && !kalan.includes(ad(1440 * 20 + 300)) && !kalan.includes(ad(1440 * 40 + 10)));
+	assert.deepEqual(atilacakSurumler(kalan, simdi), []); // yeniden çalışınca aynı kalır
+});
+
 test("elle kopyalanmış uzun adlı belge listelenir ve açılır", () => {
 	const { depo, ana } = kur();
 	const uzun = "U".repeat(90);

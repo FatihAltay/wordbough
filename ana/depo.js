@@ -3,7 +3,7 @@
 // Her belge tek bir düz dosyadır: <ad><uzantı> (UTF-8 JSON, elle de okunur; uzantı ortak/kimlik.js'te).
 // Aynı dosya üç yerde tutulur: ana klasör + iki yedek klasörü.
 //   - Kaydederken önce ana klasöre (geçici dosya + yeniden adlandırma, yarım yazılmış dosya kalmaz),
-//     sonra her yedek klasörüne yazılır. Yedeklerde son 10 sürüm "eski/" altında da durur.
+//     sonra her yedek klasörüne yazılır. Yedeklerde eski sürümler "eski/" altında da durur: son 10, son bir gün için saatte bir, son bir ay için günde bir.
 //   - Açarken ana kopya yoksa ya da bozuksa en yeni sağlam yedek kullanılır ve ana kopya onarılır.
 //   - Bir yedek dosyasını elle ana klasöre (ya da herhangi bir yedek klasörüne) kopyalamak yeter:
 //     uygulama onu görür ve açar.
@@ -16,7 +16,7 @@ const KIMLIK = require("../ortak/kimlik.js");
 const { t } = require("../ortak/dil.js");
 const UZANTI = KIMLIK.belgeUzantisi;
 const BICIM = KIMLIK.kimlik;
-const ESKI_SURUM_SAYISI = 10;
+const SON_SURUM_SAYISI = 10; // en yeniler hep durur; daha eskilerden son bir günde saat başı, son bir ayda gün başı birer sürüm
 
 const ADI_UZUNLUGU = 80;
 
@@ -36,6 +36,23 @@ const kacir = (m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** "eski/" klasöründeki bir sürüm dosyası bu belgeye mi ait? ("a" ile "a (2)" karışmasın) */
 const surumDeseni = (taban) => new RegExp("^" + kacir(taban) + " \\(\\d{4}-\\d\\d-\\d\\d \\d\\d\\.\\d\\d\\)" + kacir(UZANTI) + "$");
+
+const iki = (n) => String(n).padStart(2, "0");
+/** Sürüm dosyasının adındaki zaman (bilgisayarın saatiyle): "2026-12-26 21.40" */
+const zamanAdi = (d) => `${d.getFullYear()}-${iki(d.getMonth() + 1)}-${iki(d.getDate())} ${iki(d.getHours())}.${iki(d.getMinutes())}`;
+
+/** Sürüm dosyalarından (ad sırasında) artık tutulmayacak olanlar. */
+function atilacakSurumler(adlar, simdi) {
+	const tut = new Set(adlar.slice(-SON_SURUM_SAYISI)), dolu = new Set();
+	for (const x of [...adlar].reverse()) {
+		const m = /\((\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\)[^)]*$/.exec(x);
+		if (!m) { tut.add(x); continue; }
+		const yas = (simdi - new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) / 3600000;
+		const dilim = yas <= 24 ? "s" + m[0].slice(1, 14) : yas <= 24 * 31 ? "g" + m[0].slice(1, 11) : null;
+		if (dilim && !dolu.has(dilim)) { dolu.add(dilim); tut.add(x); }
+	}
+	return adlar.filter((x) => !tut.has(x));
+}
 
 /** Dosyayı yarım bırakmadan yazar. */
 function guvenliYaz(dosya, metin) {
@@ -172,10 +189,10 @@ class Depo {
 		fs.mkdirSync(eski, { recursive: true });
 		const taban = this.dosyaTabani(ad);
 		// Aynı dakika içinde tekrar kaydedilirse aynı dosyanın üzerine yaz (her tuşta sürüm birikmesin)
-		const zaman = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", ".");
+		const simdi = new Date(), zaman = zamanAdi(simdi);
 		guvenliYaz(path.join(eski, `${taban} (${zaman})${UZANTI}`), metin);
 		const surumler = fs.readdirSync(eski).filter((x) => surumDeseni(taban).test(x)).sort();
-		for (const x of surumler.slice(0, Math.max(0, surumler.length - ESKI_SURUM_SAYISI))) fs.rmSync(path.join(eski, x), { force: true });
+		for (const x of atilacakSurumler(surumler, simdi)) fs.rmSync(path.join(eski, x), { force: true });
 	}
 
 	/** Ad değiştirir (bütün klasörlerde). */
@@ -237,4 +254,4 @@ class Depo {
 	}
 }
 
-module.exports = { Depo, belgeOku, belgeMetni, guvenliYaz, dosyaAdiTemizle, UZANTI, BICIM };
+module.exports = { atilacakSurumler, zamanAdi, Depo, belgeOku, belgeMetni, guvenliYaz, dosyaAdiTemizle, UZANTI, BICIM };

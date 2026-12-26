@@ -3,7 +3,7 @@
  *
  * Bir biçim modülü, dosya metnini çekirdeğin satır modeline çevirir ve geri yazar.
  * Satır modeli (çekirdekte anlatılır): bos, yorum, baslik, konusma, anlatici, secenek,
- * kosul, degisken, komut, git, ham. Bu modül her satırı bu türlerden birine çevirir;
+ * kosul, degisken, komut, git, cagir, ham. Bu modül her satırı bu türlerden birine çevirir;
  * tanımadığı satırları "ham" olarak bırakır ki olduğu gibi geri yazılabilsin.
  *
  * Yeni bir biçim (Ink, Yarn, JSON...) eklemek için bu dosyanın yanına aynı alanları
@@ -40,6 +40,14 @@
 		if ((m = /^~ (.*)$/.exec(g))) return { tur: "baslik", ad: m[1].trim() };
 		if ((m = /^(if|elif) (.+?)(:?)$/.exec(g))) return { tur: "kosul", kosulTur: m[1], kosul: m[2].trim(), ikiNokta: m[3] };
 		if ((m = /^else(:?)$/.exec(g))) return { tur: "kosul", kosulTur: "else", kosul: "", ikiNokta: m[1] };
+		// "% cümle", "%3 cümle": art arda gelenlerden rastgele biri söylenir (sayı: ağırlık)
+		if ((m = /^%(\d+(?:\.\d+)?)? (.+)$/.exec(g))) {
+			const s = satirCozumle(m[2], ayar);
+			if ((s.tur === "konusma" || s.tur === "anlatici") && !s.rast) return Object.assign(s, { rast: m[1] || "1" });
+			return { tur: "ham" };
+		}
+		// "=>< ortak": o parçaya gidip geri döner
+		if ((m = /^=>< ([^\[\]]+)$/.exec(g))) return { tur: "cagir", hedef: m[1].trim() };
 		if (/^(if|elif|else|while|match|when|import|using|do|do!|set|%|=><|\$>>)(\s|$)/.test(g) || g.startsWith("%")) return { tur: "ham" };
 		if ((m = /^\$> (.*)$/.exec(g))) {
 			const ifade = m[1].trim();
@@ -73,6 +81,7 @@
 	}
 
 	function satirUret(s, t) {
+		if (s.rast && (s.tur === "konusma" || s.tur === "anlatici")) return t + "%" + (s.rast === "1" ? "" : s.rast) + " " + satirUret(Object.assign({}, s, { rast: null }), "");
 		switch (s.tur) {
 			case "bos": return t.replace(/[ \t]+$/, "") === "" ? "" : t;
 			case "yorum": return t + "# " + (s.metin || "");
@@ -88,6 +97,7 @@
 				return t + s.kosulTur + " " + (s.kosul || "true") + (s.ikiNokta || "");
 			case "degisken": return t + "$> " + (s.onek || "hikaye") + "." + (s.ad || "") + " " + (s.islem || "=") + " " + (s.deger || "true");
 			case "komut": return t + "$> " + s.ad + "(" + (s.argumanlar || []).join(", ") + ")";
+			case "cagir": return t + "=>< " + (s.hedef || "END");
 			case "git": return t + "=> " + (s.hedef || "END");
 			case "ham": return s.hamMetin !== undefined ? t + s.hamMetin : t + String(s.ham || "").replace(/^[\t ]*/, ""); // girinti değişince ham satır da kayar
 		}
@@ -105,7 +115,17 @@
 			if (s.bosluk && s.tur !== "bos") ekle(i, "uyari", "Girintide boşluk var. Bu biçimde girinti sadece Tab ile olur.", "bosluk");
 			if (s.tur === "baslik" && s.ad && !/^\d/.test(s.ad) && !BASLIK_GECERLI.test(s.ad.replace(/\//g, "")))
 				ekle(i, "hata", "Başlık adında sadece İngilizce harf, rakam ve _ olabilir (ş, ğ, ı, boşluk olmaz). Ör: kule_giris");
-			if (s.tur === "konusma" && !karakterler.includes(s.ad.toLowerCase()) && !/{{/.test(s.ad))
+			if (s.tur === "konusma" && ayar.karakterSayilari) {
+				// Belgedeki bütün konuşanlar bilindiği için yeni ad uyarı değildir; bilinen bir ada çok benzeyen söylenir
+				const benzer = C.benzerKarakter(s.ad, ayar.karakterSayilari);
+				if (benzer) ekle(i, "uyari", C.ceviri_("“{ad}” adı “{benzer}” adına çok benziyor. Yazım hatası olabilir mi?", { ad: s.ad, benzer }), "karakter:" + benzer);
+				else {
+					// Yazar karakter listesi yaptıysa listede olmayan ve yalnız bir kez geçen ad büyük olasılıkla anlatıcı cümlesidir
+					const k = ayar.karakterSayilari.get(s.ad);
+					if (ayar.karakterListesiVar && !(k && (k.kendi || k.sayi > 1)) && !/{{/.test(s.ad))
+						ekle(i, "uyari", `"${s.ad}" diye bir karakter yok. Bu bir anlatıcı satırıysa: ": " öncesi karakter adı sayılır. Anlatıcı yapılırsa iki nokta \\: diye yazılır.`, "anlatici");
+				}
+			} else if (s.tur === "konusma" && !karakterler.includes(s.ad.toLowerCase()) && !/{{/.test(s.ad))
 				ekle(i, "uyari", `"${s.ad}" diye bir karakter yok. Bu bir anlatıcı satırıysa: ": " öncesi karakter adı sayılır. Anlatıcı yapılırsa iki nokta \\: diye yazılır.`, "anlatici");
 			if (s.tur === "anlatici" && s.metin.includes(":") && s.degisti)
 				ekle(i, "bilgi", "Anlatıcı satırında iki nokta var; karakter adı sanılmasın diye \\: olarak yazılıyor.");

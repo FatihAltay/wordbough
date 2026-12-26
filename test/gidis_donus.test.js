@@ -82,7 +82,8 @@ test("BOM'lu dosya bayt düzeyinde korunur", () => {
 test("bilinmeyen satırlar olduğu gibi kalır ve 'ham' sayılır", () => {
 	const metin = "~ a\nwhile hikaye.x\n\tAda: hi\nmatch hikaye.y\n=>< b\n$>> f()\n";
 	const b = C.belgeOku(metin);
-	assert.deepEqual(b.satirlar.filter((s) => s.tur === "ham").length, 4);
+	assert.deepEqual(b.satirlar.filter((s) => s.tur === "ham").length, 3);
+	assert.equal(b.satirlar.find((s) => s.tur === "cagir").hedef, "b");
 	// Başka bir satır değişse bile tanınmayanlar aynen yazılır
 	C.satirGuncelle(b.satirlar[2], { metin: "merhaba" });
 	assert.equal(C.belgeYaz(b), metin.replace("Ada: hi", "Ada: merhaba"));

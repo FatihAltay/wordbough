@@ -104,6 +104,9 @@ async function main() {
 		await deniz.js(`(() => { const k = document.querySelector("#kagit"), p = k.lastElementChild; k.focus(); const r = document.createRange(); r.setStart(p.firstChild, 5); r.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(r); return true; })()`);
 		await ada.js("Masa.panel.metniDegistir('~ baslangic\\nKuzgun: Ortak cümle.\\n=> END\\n'); true");
 		kontrol(await deniz.olunca("Object.values(Masa.D.belge.diyaloglar)[0].metin.includes('Ortak cümle') && document.querySelector('.dugum').textContent.includes('Ortak cümle')"), "diyalog değişikliği de geldi, panel yenilendi");
+		await deniz.js("[...document.querySelectorAll('#bildirim button')].find(b => b.textContent === 'Neler değişti?').click(); true"); await bekle(200);
+		kontrol(await deniz.js("(() => { const d = document.querySelector('.karsilastir-pencere[open]'); const v = !!d && d.textContent.includes('Ortak cümle'); if (d) d.close(); return v; })()"), "bildirimdeki Neler değişti? farkı gösterdi");
+		await deniz.js("document.querySelector('#kagit').focus(); true");
 		kontrol(await deniz.js("getSelection().focusOffset === 5 && getSelection().focusNode.data.includes('ikinci')"), "imleç yerinde kaldı");
 		await deniz.yaz("<p>Deniz'in satırı.</p>");
 		kontrol(await ada.olunca("document.querySelector('#kagit').textContent.includes(\"Deniz'in satırı\")"), "Deniz yazınca Ada'ya da geldi");
@@ -119,7 +122,17 @@ async function main() {
 		const cakistir = async (n, cevap) => {
 			await deniz.js(`__cevap = ${cevap}; __sorular = []; const k${n} = document.querySelector("#kagit"); k${n}.insertAdjacentHTML("beforeend", "<p>Deniz çakışma ${n}.</p>"); Masa.D.kirli = true; true`);
 			await ada.yaz(`<p>Ada çakışma ${n}.</p>`);
-			await deniz.js("Masa.kaydet()");
+			const kayit = deniz.js("Masa.kaydet()");
+			// Soru penceresi: farklar gösterilebiliyor, sonra seçim
+			if (!(await deniz.olunca("!!document.querySelector('dialog.soru[open]')"))) throw new Error("çakışma sorulmadı");
+			if (n === 1) {
+				await deniz.js("[...document.querySelectorAll('dialog.soru button')].find(b => b.textContent === 'Farkları göster').click(); true"); await bekle(200);
+				kontrol(await deniz.js("[...document.querySelectorAll('.karsilastir-pencere .fark-satir')].some(x => x.textContent.includes('Ada çakışma 1'))"), "çakışmada farklar yan yana gösterildi");
+				await foto(deniz, "ortak_3_cakisma.png");
+				await deniz.js("document.querySelector('.karsilastir-pencere .dialog-dugmeler button').click(); true");
+			}
+			await deniz.js(`__sorular.push("x"); [...document.querySelectorAll("dialog.soru button")].find(b => b.textContent === ${cevap ? "'Ortak dosyadaki'" : "'Buradaki'"}).click(); true`);
+			await kayit;
 		};
 		const oku = (ad) => deniz.js(`masa.oku(${JSON.stringify(ad)}).then(r => r && r.veri.icerik)`);
 		await cakistir(1, true);

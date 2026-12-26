@@ -83,6 +83,15 @@
 			ciz();
 		}
 
+		/** Yazının aynen geçtiği yerler (bütün belgelerde): [{ parca, isaretler }]. */
+		async function yazida(q, ust = 30) {
+			const sonuc = [], B = window.BulDegistir;
+			const bak = (parcalar) => { for (const p of parcalar) { const y = B.eslesmeler(p.yazi, q, false); if (y.length && sonuc.length < ust) sonuc.push({ parca: p, isaretler: y.map((i) => [i, i + q.length]) }); } };
+			if (b.D.belge) bak(parcalariTopla(b.D.ad, b.kagit, b.D.belge.diyaloglar, b.kagitSirasi(), b.ayar()));
+			for (const o of (await b.masa.listele().catch(() => [])).filter((x) => x.ad !== b.D.ad)) { if (sonuc.length >= ust) break; bak(await belgeParcalari(o)); }
+			return sonuc;
+		}
+
 		function vurgulu(yazi, isaretler) {
 			const kap = el("span", { class: "tarif-yazi" });
 			let i = 0;
@@ -169,7 +178,7 @@
 		});
 		pencere.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); kapat(); } });
 
-		return { ac, kapat, acikMi: () => !pencere.hidden, ara, sonuclar: () => sonuclar, git: (i) => git(sonuclar[i]) };
+		return { yazida, sonucaGit: git, vurgulu, ac, kapat, acikMi: () => !pencere.hidden, ara, sonuclar: () => sonuclar, git: (i) => git(sonuclar[i]) };
 	}
 
 	window.TarifPenceresi = { kur, parcalariTopla };

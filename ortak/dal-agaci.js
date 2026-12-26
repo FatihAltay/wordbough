@@ -134,12 +134,13 @@
 				for (const x of liste) {
 					const s = x.s;
 					const ortak = { derinlik: d + ic, satir: x.i, dugum: n.ad };
-					if (s.tur === "konusma") ekle(Object.assign(ortak, { tur: "konusma", karakter: s.ad, metin: temizle(s.metin) }));
-					else if (s.tur === "anlatici") ekle(Object.assign(ortak, { tur: "anlatici", metin: temizle(s.metin) }));
+					if (s.tur === "konusma") ekle(Object.assign(ortak, { tur: "konusma", karakter: s.ad, metin: temizle(s.metin) }, s.rast ? { rast: true } : {}));
+					else if (s.tur === "anlatici") ekle(Object.assign(ortak, { tur: "anlatici", metin: temizle(s.metin) }, s.rast ? { rast: true } : {}));
+				else if (s.tur === "cagir") { const h = g.adlar.get(s.hedef), c = !h && ayar && ayar.caprazBul && ayar.caprazBul(s.hedef); ekle(Object.assign(ortak, { tur: "islem", metin: t("Ortak parça: {ad}", { ad: h ? kisalt(ozet(h, b), 50) : c ? c.ad : s.hedef }) }, c ? { capraz: s.hedef } : {})); }
 					else if (s.tur === "secenek") ekle(Object.assign(ortak, { tur: "secenek", metin: temizle(s.metin) }));
 					else if (s.tur === "kosul") ekle(Object.assign(ortak, { tur: "kosul", metin: s.kosulTur === "else" ? t("Değilse") : t("Eğer {kosul}", { kosul: kosulYazisi(s.kosul, onek, etk) }) }));
 					else if (s.tur === "git") ekle(Object.assign(ortak, { tur: (s.hedef === "END" || s.hedef === "END!") ? "son" : "bag", metin: (s.hedef === "END" || s.hedef === "END!") ? t("Konuşma biter") : s.hedef }));
-					else if (s.tur === "degisken") ekle(Object.assign(ortak, { tur: "islem", metin: `${s.ad.replace(/_/g, " ")}: ${s.deger === "true" ? t("evet") : s.deger === "false" ? t("hayır") : s.deger}` }));
+					else if (s.tur === "degisken") ekle(Object.assign(ortak, { tur: "islem", metin: `${etk.has(s.ad) ? etk.get(s.ad).etiket : s.ad.replace(/_/g, " ")}: ${s.deger === "true" ? t("evet") : s.deger === "false" ? t("hayır") : s.deger}` }));
 					else if (s.tur === "komut") ekle(Object.assign(ortak, { tur: "islem", metin: `${s.ad}(${s.argumanlar.map(C.degerOku).join(", ")})` }));
 					govde(x.cocuklar, ic + 1);
 				}
@@ -154,6 +155,8 @@
 					dd = d + 1;
 				}
 				if (p.hedef === "END" || p.hedef === "END!") { ekle({ derinlik: dd + (etiketli ? 1 : 0), tur: "son", metin: t("Konuşma biter"), dugum: n.ad }); continue; }
+				const c = !h && p.hedef.includes("/") && ayar && ayar.caprazBul && ayar.caprazBul(p.hedef);
+				if (c) { ekle({ derinlik: dd + (etiketli ? 1 : 0), tur: "bag", metin: t("Devamı: {ad}", { ad: c.ad }), capraz: p.hedef, dugum: n.ad }); continue; }
 				if (!h) { ekle({ derinlik: dd + (etiketli ? 1 : 0), tur: "bag", metin: t("\"{ad}\" bulunamadı", { ad: p.hedef }), dugum: n.ad }); continue; }
 				const altina = ebeveyn.get(h) === n && !yazildi.has(h) && !geriBag.has(n.ad + ">" + h.ad) && gelenler.get(h).length <= 1;
 				if (altina) yaz(h, etiketli ? dd + 1 : dd);

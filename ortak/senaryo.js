@@ -11,6 +11,7 @@
  * Cutscene (ara sahne) satırları: cutscene (adı), kamera, hareket, efekt, ses, bekle. Diyalogda not satırı olurlar:
  *   # cutscene: Ad, # kamera: metin, # hareket: metin …
  *   Hareket, oyunun yuru/bak/goster/gizle komutlarına uyuyorsa komut olur (ortak/cutscene.js).
+ *   Ayarlardaki "Cutscene komutları" eşleşmelerine uyan kamera, hareket, efekt ve ses satırları komut olur.
  *   Oyunun tek sayı alan bir "bekle" komutu varsa ve süre sayıysa: $> bekle(2)
  * Senaryoya çevirmek bunun tersidir; yalnız seçeneksiz, koşulsuz (düz akan) diyaloglar çevrilir.
  */
@@ -22,11 +23,11 @@
 
 	const TURLER = ["sahne", "eylem", "karakter", "parantez", "diyalog", "gecis"];
 	/** Enter'a satır sonunda basınca gelen öğe. */
-	const CUTSCENE = ["cutscene", "kamera", "hareket", "efekt", "ses", "bekle"];
+	const CUTSCENE = ["cutscene", "kamera", "hareket", "efekt", "ses", "bekle", "not"]; // not: türsüz, serbest yazı
 	const HEPSI = [...TURLER, ...CUTSCENE];
 	/** Cutscene içinde Tab'ın dolaştığı sıra. */
 	const CUTSCENE_SIRASI = ["kamera", "hareket", "eylem", "karakter", "parantez", "diyalog", "efekt", "ses", "bekle", "gecis", "sahne"];
-	const SONRAKI = { cutscene: "kamera", kamera: "eylem", hareket: "eylem", efekt: "eylem", ses: "eylem", bekle: "eylem", sahne: "eylem", eylem: "eylem", karakter: "diyalog", parantez: "diyalog", diyalog: "karakter", gecis: "sahne" };
+	const SONRAKI = { not: "not", cutscene: "kamera", kamera: "eylem", hareket: "eylem", efekt: "eylem", ses: "eylem", bekle: "eylem", sahne: "eylem", eylem: "eylem", karakter: "diyalog", parantez: "diyalog", diyalog: "karakter", gecis: "sahne" };
 	/** Ekranda ve çıktıda büyük harfle yazılanlar. */
 	const BUYUK = new Set(["sahne", "karakter", "gecis"]);
 
@@ -62,8 +63,9 @@
 				case "sahne": satirlar.push("# sahne: " + metin); konusan = null; break;
 				case "gecis": satirlar.push("# geçiş: " + metin); konusan = null; break;
 				case "cutscene": satirlar.push("# cutscene: " + metin); konusan = null; break;
-				case "hareket": satirlar.push(K2.hareketKomutu(metin, adlar, ayar) || "# hareket: " + metin); break;
-				case "kamera": case "efekt": case "ses": satirlar.push("# " + o.tur + ": " + metin); break;
+				case "hareket": satirlar.push(K2.cumleKomutu("hareket", metin, adlar, ayar) || K2.hareketKomutu(metin, adlar, ayar) || "# hareket: " + metin); break;
+				case "not": satirlar.push("# not: " + metin); break;
+				case "kamera": case "efekt": case "ses": satirlar.push(K2.cumleKomutu(o.tur, metin, adlar, ayar) || "# " + o.tur + ": " + metin); break;
 				case "bekle": {
 					const sn = sure(metin);
 					satirlar.push(sn && beklemeKomutu(ayar) ? "$> bekle(" + sn + ")" : "# bekle: " + metin);
@@ -106,7 +108,7 @@
 		for (const s of L) {
 			if (s.tur === "secenek") return { hata: "secenek" };
 			if (s.tur === "kosul") return { hata: "kosul" };
-			if (s.tur === "degisken" || (s.tur === "komut" && !bekleme(s) && !K2.komuttanHareket(s, ayar, dil)) || s.tur === "ham") return { hata: "komut" };
+			if (s.tur === "degisken" || (s.tur === "komut" && !bekleme(s) && !K2.komuttanCumle(s, ayar) && !K2.komuttanHareket(s, ayar, dil)) || s.tur === "cagir" || s.rast || s.tur === "ham") return { hata: "komut" };
 		}
 		const ogeler = [];
 		const gorulen = new Set();
@@ -125,7 +127,9 @@
 				i = baslikYeri.get(h);
 				continue;
 			} else if (s.tur === "komut") {
-				if (bekleme(s)) ekle("bekle", sure(s.argumanlar[0]));
+				const c = K2.komuttanCumle(s, ayar);
+				if (c) ekle(c.tur, c.metin);
+				else if (bekleme(s)) ekle("bekle", sure(s.argumanlar[0]));
 				else ekle("hareket", K2.komuttanHareket(s, ayar, dil));
 				onceki = null;
 			} else if (s.tur === "yorum") {
@@ -134,7 +138,7 @@
 				if (/^@/.test(m)) { /* giriş, olay: senaryoda karşılığı yok */ }
 				else if ((r = /^sahne:\s*(.*)$/i.exec(m))) { ekle("sahne", r[1]); onceki = null; }
 				else if ((r = /^geçiş:\s*(.*)$/i.exec(m))) { ekle("gecis", r[1]); onceki = null; }
-				else if ((r = /^(cutscene|kamera|hareket|efekt|ses|bekle):\s*(.*)$/i.exec(m))) { ekle(r[1].toLowerCase(), r[2]); onceki = null; }
+				else if ((r = /^(cutscene|kamera|hareket|efekt|ses|bekle|not):\s*(.*)$/i.exec(m))) { ekle(r[1].toLowerCase(), r[2]); onceki = null; }
 				else if ((r = /^eylem:\s*(.*)$/i.exec(m))) { ekle("eylem", r[1]); onceki = null; }
 				else if ((r = /^\((.*)\)$/.exec(m))) ekle("parantez", "(" + r[1] + ")");
 				else if (m) { ekle("eylem", "Not: " + m); onceki = null; }
@@ -157,5 +161,68 @@
 		return { ogeler };
 	}
 
-	return { TURLER, CUTSCENE, HEPSI, CUTSCENE_SIRASI, SONRAKI, BUYUK, diyalogaCevir, senaryoyaCevir };
+	// --- Serbest notu satırlara ayırma ---------------------------------------------------
+
+	const TUR_ADI = { kamera: "kamera", camera: "kamera", hareket: "hareket", move: "hareket", movement: "hareket", efekt: "efekt", effect: "efekt", ses: "ses", sound: "ses", müzik: "ses", music: "ses", bekle: "bekle", wait: "bekle", sahne: "sahne", scene: "sahne", geçiş: "gecis" };
+	const IPUCU = [
+		["kamera", /(?<!\p{L})(kamera\p{L}*|yakın plan\p{L}*|camera|close-?up|zoom\p{L}*)(?!\p{L})/iu],
+		["ses", /(?<!\p{L})(müzi[kğ]\p{L}*|şarkı\p{L}*|ses|sesi|sesler\p{L}*|sessizlik\p{L}*|gürültü\p{L}*|music|sound\p{L}*|silence)(?!\p{L})/iu],
+		["efekt", /(?<!\p{L})(ekran\p{L}*|karar(?:ır|ıyor|ma)\p{L}*|flaş\p{L}*|parla\p{L}*|titre\p{L}*|siyah|bembeyaz|screen|fade\p{L}*|flash\p{L}*|shake\p{L}*|black)(?!\p{L})/iu],
+		["hareket", /(?<!\p{L})(yürü\p{L}*|yürür|koşar\p{L}*|koşu\p{L}*|koşarak|gelir|gider|girer|çıkar|döner|dönüp|yaklaşır|uzaklaşır|ilerle\p{L}*|gitmeye|gelmeye|koşmaya|zıpla\p{L}*|oturur|kalkar|durur|kaybolur|görünür|walks?|runs?|enters?|leaves?|turns?|jumps?|stops?|appears?|disappears?)(?!\p{L})/iu],
+	];
+	const TIRNAK = /["“”«»]([^"“”«»]+)["“”«»]/;
+
+	/**
+	 * Serbest yazılmış cutscene notu → satırlar: [{ tur, metin }]. Yazının kendisi değişmez, yalnız türü bulunur:
+	 *   Ada: Merhaba / Ada "Merhaba" der → karakter + diyalog;  2 saniye → bekle;  kamera, ses, ekran, hareket sözleri → o tür;
+	 *   gerisi eylem. "Kamera: …" gibi başlayan satırın türü yazılandır.
+	 */
+	function notuCoz(satirlar, karakterler) {
+		const og = [];
+		const bilinen = (ad) => (karakterler || []).find((a) => kucuk(a) === kucuk(ad));
+		let konusan = null;
+		const ekle = (tur, metin) => { if (metin) og.push({ tur, metin }); };
+		const konus = (ad, metin) => { if (ad !== konusan || og[og.length - 1].tur !== "diyalog") ekle("karakter", ad); ekle("diyalog", metin); konusan = ad; };
+		const bastakiAd = (m) => [...(karakterler || [])].sort((a, b) => b.length - a.length).find((a) => kucuk(m).startsWith(kucuk(a)) && !/^[\p{L}\p{N}]/u.test(m.slice(a.length)));
+		const cumle = (m) => {
+			const sn = /(?<![\p{L}\p{N}])(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*(?:sn|saniye\p{L}*|sec|seconds?)(?!\p{L})\.?/iu.exec(m);
+			if (sn) {
+				const kalan = sade(m.replace(sn[0], " ").replace(/(?<!\p{L})(bekle\p{L}*|boyunca|sonra|waits?|pause|for)(?!\p{L})/giu, " ").replace(/[.,…\s]+$/, ""));
+				if (kalan) ekle(turBul(m), m);
+				ekle("bekle", (sn[2] || sn[1]).replace(",", "."));
+				return;
+			}
+			ekle(turBul(m), m);
+		};
+		const turBul = (m) => (K2.hareketOku(m, karakterler || []) ? "hareket" : (IPUCU.find(([, r]) => r.test(m)) || ["eylem"])[0]);
+		for (const ham of satirlar) {
+			const m = sade(ham).replace(/^[-–•*]\s+/, "");
+			if (!m) { konusan = null; continue; }
+			const iki = /^([^:"“”]{1,30}?)\s*:\s*(.+)$/.exec(m);
+			if (iki) {
+				const tur = TUR_ADI[kucuk(iki[1])];
+				if (tur) { ekle(tur, tur === "bekle" ? sure(iki[2]) || iki[2] : iki[2]); konusan = null; continue; }
+				const ad = bilinen(iki[1]);
+				if (ad || (/^\p{Lu}/u.test(iki[1]) && iki[1].split(" ").length <= 2)) { konus(ad || iki[1], iki[2].replace(/^["“”«»]+|["“”«»]+$/g, "")); continue; }
+			}
+			const t = TIRNAK.exec(m);
+			if (t) {
+				const once = sade(m.slice(0, t.index)), sonra = sade(m.slice(t.index + t[0].length)), ad = bastakiAd(once) || bastakiAd(sonra);
+				if (!once && !sonra) { if (konusan) konus(konusan, sade(t[1])); else ekle("eylem", m); continue; }
+				if (ad && !/["“”«»]/.test(sonra)) {
+					const kalan = sade(once.slice(bastakiAd(once) ? ad.length : 0)).replace(/^[,:]\s*/, "");
+					if (kalan) ekle(turBul(once), once.replace(/[,:]$/, ""));
+					konus(ad, sade(t[1]));
+					continue;
+				}
+				ekle("eylem", m); konusan = null;
+				continue;
+			}
+			konusan = null;
+			for (const c of m.split(/(?<=[.!?…])\s+(?=\p{Lu}|\d)/u)) cumle(sade(c));
+		}
+		return og;
+	}
+
+	return { notuCoz, TURLER, CUTSCENE, HEPSI, CUTSCENE_SIRASI, SONRAKI, BUYUK, diyalogaCevir, senaryoyaCevir };
 });
