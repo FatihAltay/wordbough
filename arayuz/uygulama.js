@@ -860,8 +860,6 @@
 	const araclar = window.Araclar.kur({ D, kagit, masa, el, t, dil: () => Dil.kod(), ayar, bildir, portre: portreBul, kirlendi: () => kirlendi(), duzYazi,
 		aktarilacaklar: () => aktarilacaklar(), aktarimDosyasi: (...a) => aktarimDosyasi(...a),
 		satiraGit: (id, satir) => { $("#aktarim").close(); panelAc(true); if (D.bolum !== id) bolumAc(id); panel.satiraGit(satir); } });
-	window.Seslendir.dil = Dil.kod();
-	window.Seslendir.t = t;
 
 	/** "diyalog_2/dugum": o diyaloğu ve düğümü panelde açar. */
 	function caprazAc(h) {

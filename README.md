@@ -91,7 +91,7 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 14. **Hızlı yazma:** cümlede **Enter** alta yeni cümle açar. Cevabın yanındaki **Devamını yaz** (ya da altındaki noktaya tıklamak) bağlı yeni düğümü açar.
 15. **Bölmek:** satırın üstüne gelince çıkan **Böl**, oradan sonrasını yeni bir diyalog kutusuna taşır. İlk kutunun sonunda "Devamı: Diyalog 2" yazar; araya yazı ya da cutscene yazılır, yeni kutu istenen yere sürüklenir. **Sonra** satırındaki **Birleştir** iki kutuyu yeniden bir yapar. **↶** bölmeyi tek adımda geri alır. **Sonra** listesinden başka bir diyaloğa da geçilebilir.
 16. **1×** (seçenekte): oyuncu seçince o cevap bir daha çıkmaz. **⚄** (cümlede): art arda gelen ⚄ cümlelerinden her seferinde biri söylenir. **+ Ortak parça**: birçok yerden çağrılan bir parçaya gider, bitince kaldığı yere döner.
-17. **Dene**'de **↶ Geri** son seçimi geri alır, **Sesli** cümleleri Windows'ta kurulu sesle okur (o dilde ses kurulu olmalı).
+17. **Dene**'de **↶ Geri** son seçimi geri alır.
 
 ## Okumak ve kontrol etmek
 
@@ -314,7 +314,7 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 14. **Fast writing:** **Enter** in a line opens a new line below. **Continue** next to an answer (or clicking the dot under it) opens a new linked node.
 15. **Splitting:** hover a line and press **Split** to move everything from there on into a new dialogue box. The first box ends with "Continues in: Dialogue 2"; you can write text or a cutscene in between and drag the new box elsewhere. **Merge** in the **Then** row puts the two boxes back together. **↶** undoes the split in one step. The **Then** list can also jump to another dialogue.
 16. **1×** (on a choice): the answer does not appear again after it is picked. **⚄** (on a line): one of the ⚄ lines in a row is said each time. **+ Shared part**: goes to a part used from many places and comes back when it ends.
-17. In **Play**, **↶ Back** undoes the last choice and **Aloud** reads the lines with a voice installed in Windows (one for that language must be installed).
+17. In **Play**, **↶ Back** undoes the last choice.
 
 ### Reading and checking
 

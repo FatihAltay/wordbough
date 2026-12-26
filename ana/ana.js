@@ -297,7 +297,7 @@ ele("tablo-yaz", (metin) => {
 ele("oyun-html", (veri) => {
 	const kok = path.join(__dirname, "..");
 	const oku = (d) => fs.readFileSync(path.join(kok, d), "utf8").replace(/<\/(script|style)/gi, "<\\/$1");
-	const betikler = ["ortak/cekirdek.js", "ortak/bicimler/dialogue.js", "ortak/oynatici.js", "arayuz/ses.js", "arayuz/okuyucu.js"].map((d) => "<script>\n" + oku(d) + "\n</script>").join("\n");
+	const betikler = ["ortak/cekirdek.js", "ortak/bicimler/dialogue.js", "ortak/oynatici.js", "arayuz/okuyucu.js"].map((d) => "<script>\n" + oku(d) + "\n</script>").join("\n");
 	const json = JSON.stringify(veri).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 	const kac = (m) => String(m).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
 	return `<!DOCTYPE html>
@@ -308,7 +308,6 @@ ${betikler}
 <script>
 const V = ${json};
 const t = (m, d) => String(V.yazilar[m] || m).replace(/\\{(\\w+)\\}/g, (x, k) => (d && k in d ? d[k] : x));
-Seslendir.dil = V.dil; Seslendir.t = t;
 Okuyucu.kur(document.querySelector("#hikaye"), { t, motor: Oynatici.kur({ bolumler: V.bolumler, ayar: V.ayar, akis: V.akis }),
 	portre: async (k, i) => V.portreler[DiyalogCekirdek.dosyaAdi(k) + "_" + (i || "normal")] || V.portreler[DiyalogCekirdek.dosyaAdi(k) + "_normal"] || null });
 </script></body></html>

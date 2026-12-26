@@ -1476,15 +1476,10 @@
 		kipDugmeleri() {
 			const o = this.oynat;
 			const kip = (k, yazi) => el("button", { class: "mini" + (o.kip === k ? " secili" : ""), onclick: () => { o.kip = this._kip = k; this.oynatCiz(); } }, yazi);
-			const S = window.Seslendir;
 			return el("span", { class: "kipler" },
 				el("button", { class: "mini oynat-geri", disabled: !o.geri.length, title: "Son seçimi geri al; öbür cevabı dene", onclick: () => this.oynatGeri() }, "↶ Geri"),
 				kip("oyun", "Oyun"), kip("sohbet", "Sohbet"),
-				S ? el("button", { class: "mini" + (this._sesli ? " secili" : ""), title: "Cümleleri bilgisayarın sesiyle oku (Oyun görünümünde)", onclick: async () => {
-					if (!this._sesli && !(await S.hazirMi())) return this.o.bildir(S.yokYazisi(), true);
-					this._sesli = !this._sesli; this._okunan = null; if (!this._sesli) S.sus(); this.oynatCiz();
-				} }, "Sesli") : "",
-				el("button", { class: "mini", onclick: () => { if (S) S.sus(); this.oynat = null; this.oynatKap.innerHTML = ""; this.onizle(this.onizlenen); } }, "Kapat"));
+				el("button", { class: "mini", onclick: () => { this.oynat = null; this.oynatKap.innerHTML = ""; this.onizle(this.onizlenen); } }, "Kapat"));
 		}
 
 		portYazisi(p) {
@@ -1519,8 +1514,6 @@
 				if (o.adim < konusmalar.length) {
 					const { s, i } = konusmalar[o.adim];
 					this.onizlenen = o.bolumId === this.bolum.id && this.belge.satirlar[i] && this.belge.satirlar[i].metin === s.metin ? i : undefined;
-					const okunan = [o.gecmis.length, o.bolumId, o.simdiki, o.adim].join("|");
-					if (this._sesli && window.Seslendir && this._okunan !== okunan) { this._okunan = okunan; window.Seslendir.oku(temizle(s.metin), s.tur === "konusma" ? s.ad : ""); }
 					const sonCumle = o.adim === konusmalar.length - 1;
 					const secimler = sonCumle && n.portlar.length > 1 || (sonCumle && n.portlar[0] && (n.portlar[0].tur === "secenek" || n.portlar[0].tur === "kosul"));
 					gorunum = { konusan: s.tur === "konusma" ? s.ad : "", ifade: s.ifade, metin: s.metin, not, devam: !secimler,

@@ -145,7 +145,7 @@
 				if (!(k in portreler)) { const u = await masa.portreOku(a.portre_klasoru, k + ".png").catch(() => null); if (u) portreler[k] = u; }
 			}
 			// Okuyucunun yazıları: arayüzün dilinde
-			const YAZILAR = ["↶ Geri", "Son seçimi geri al", "Sesli", "Cümleleri bilgisayarın sesiyle oku", "Baştan", "En baştan oku", "Devam", "Boşluk, Enter ya da tıkla", "Kamera", "Hareket", "Efekt", "Ses", "Bekle", "Geçiş", "Sahne", "Bitti", "Burada bütün seçenekler kapalı: oyuncu takılır.", "“{ad}” bulunamadı", "Konuşma burada durmadan başa dönüyor.", "Bekleniyor… (atla)", "Bu bilgisayarda bu dil için kurulu ses yok. Windows'ta Ayarlar > Saat ve dil > Konuşma'dan ses ekleyebilirsin."];
+			const YAZILAR = ["↶ Geri", "Son seçimi geri al", "Baştan", "En baştan oku", "Devam", "Boşluk, Enter ya da tıkla", "Kamera", "Hareket", "Efekt", "Ses", "Bekle", "Geçiş", "Sahne", "Bitti", "Burada bütün seçenekler kapalı: oyuncu takılır.", "“{ad}” bulunamadı", "Konuşma burada durmadan başa dönüyor.", "Bekleniyor… (atla)"];
 			const html = await masa.oyunHtml({
 				baslik: D.ad, dil: dil(), akis, bolumler, portreler,
 				ayar: { karakterler: [], ifadeler: a.ifadeler, komutlar: [], degisken_oneki: a.degisken_oneki },

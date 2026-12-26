@@ -6,24 +6,19 @@
 (function () {
 	"use strict";
 	function kur(kap, { motor, t, portre, bas = 0, kapat }) {
-		const S = window.Seslendir;
 		const el = (etiket, sinif, ...ic) => { const e = document.createElement(etiket); if (sinif) e.className = sinif; e.append(...ic.filter((x) => x !== null && x !== undefined)); return e; };
 		const dugme = (yazi, fn, ipucu, sinif) => { const b = el("button", sinif || "", yazi); if (ipucu) b.title = ipucu; b.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); return b; };
-		let geri = [], bekleme = 0, bitti = false, sesli = false, secenekler = null;
+		let geri = [], bekleme = 0, bitti = false, secenekler = null;
 
 		const akis = el("div", "ok-akis");
 		const alt = el("div", "ok-alt");
 		const geriD = dugme(t("↶ Geri"), geriAl, t("Son seçimi geri al"));
-		const sesD = S ? dugme(t("Sesli"), async () => {
-			if (!sesli && !(await S.hazirMi())) { not(S.yokYazisi()); return; }
-			sesli = !sesli; sesD.classList.toggle("secili", sesli); if (!sesli) S.sus();
-		}, t("Cümleleri bilgisayarın sesiyle oku")) : null;
 		kap.classList.add("okuyucu");
-		kap.replaceChildren(el("div", "ok-ust", geriD, dugme(t("Baştan"), () => basla(0), t("En baştan oku")), sesD, el("span", "ok-bosluk"), kapat ? dugme(t("Kapat"), () => { dur(); kapat(); }, "Esc") : null), akis, alt);
+		kap.replaceChildren(el("div", "ok-ust", geriD, dugme(t("Baştan"), () => basla(0), t("En baştan oku")), el("span", "ok-bosluk"), kapat ? dugme(t("Kapat"), () => { dur(); kapat(); }, "Esc") : null), akis, alt);
 
 		const ekle = (e) => { akis.append(e); requestAnimationFrame(() => { akis.scrollTop = akis.scrollHeight; }); return e; };
 		const not = (m, sinif) => ekle(el("div", "ok-not " + (sinif || ""), m));
-		const dur = () => { clearTimeout(bekleme); bekleme = 0; if (S) S.sus(); };
+		const dur = () => { clearTimeout(bekleme); bekleme = 0; };
 		const altYaz = (...ic) => alt.replaceChildren(...ic);
 		const devamYaz = () => altYaz(dugme(t("Devam"), ilerle, t("Boşluk, Enter ya da tıkla"), "ok-devam"));
 
@@ -67,7 +62,6 @@
 				if (portre) portre(x.karakter, x.ifade).then((u) => { if (u) { const r = el("img"); r.src = u; r.alt = ""; p.replaceChildren(r); p.style.background = "none"; } }).catch(() => {});
 			}
 			ekle(el("div", "ok-konusma" + (x.karakter ? "" : " anlatici"), p, el("div", "ok-balon", x.karakter ? el("b", "", x.karakter) : null, x.metin)));
-			if (sesli && S) S.oku(x.metin, x.karakter);
 		}
 
 		const saniye = (m) => { const r = /^(\d+(?:[.,]\d+)?)/.exec(String(m).trim()); return r ? Math.min(10, +r[1].replace(",", ".")) : 0; };
@@ -93,7 +87,6 @@
 						if (ADLAR[x.alt]) { if (sahneleme(x)) return; break; }
 						ekle(el(x.alt === "baslik" ? "h2" : "p", x.alt === "baslik" ? "" : "ok-yazi", x.metin));
 						if (x.alt === "baslik") break;
-						if (sesli && S) S.oku(x.metin, "");
 						devamYaz();
 						return;
 					case "sahneleme":
