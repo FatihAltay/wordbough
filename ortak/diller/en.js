@@ -257,6 +257,7 @@
 		"Bu diyalog bulunamadı": "This dialogue was not found",
 		"Dosyaya bağlı": "Linked to a file",
 		"Düzenle": "Edit",
+		"Taşımak için sürükle": "Drag to move",
 		"Boş diyalog": "Empty dialogue",
 		"Diyalog {n}": "Dialogue {n}",
 		"İlk cümleyi buraya yaz.": "Write the first line here.",

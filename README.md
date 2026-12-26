@@ -74,7 +74,7 @@ Wordbough, Word gibi ama çok daha sade bir yazı alanıdır. Bir konuşmanın d
 
 ## Dallanan diyaloglar
 
-1. Kâğıtta diyaloğun olacağı yere tıkla, **+ Diyalog**'a bas. Sağda **Dallar** paneli açılır.
+1. Kâğıtta diyaloğun olacağı yere tıkla, **+ Diyalog**'a bas. Sağda **Dallar** paneli açılır. Diyalog kutusunu kâğıtta başka bir yere almak için tutup sürükle; bırakılacağı yer çizgiyle görünür. **Esc** vazgeçer, hemen ardından **Ctrl+Z** eski yerine koyar.
 2. Her kutu bir **düğüm**dür. Alttaki alanda seçili düğümün cümlelerini yazarsın: **kim** konuşuyor (boş = anlatıcı), **ne** diyor, hangi **ifade**yle.
 3. **+ Seçenek** oyuncunun seçeceği cevapları, **+ Koşul** "Eğer … ise / Değilse" dallarını ekler. Her biri düğümün altında bir **çıkış** olur.
 4. **Bağlamak:** çıkışın altındaki **● noktayı** sürükle: bir düğüme bırak → bağlanır; boşluğa bırak → yeni düğüm açılır. Birden fazla çıkışı aynı düğüme bağlarsan yollar orada buluşur.
@@ -276,7 +276,7 @@ as **nodes** in the panel on the right, and they appear nested on the page. Ever
 
 ### Branching dialogue
 
-1. Click where the dialogue should go on the page and press **+ Dialogue**. The **Branches** panel opens on the right.
+1. Click where the dialogue should go on the page and press **+ Dialogue**. The **Branches** panel opens on the right. To move the dialogue box elsewhere on the page, drag it; a line shows where it will go. **Esc** cancels, and **Ctrl+Z** right after puts it back.
 2. Each box is a **node**. In the area below you write the selected node's lines: **who** speaks (empty = narrator), **what** they say, and with which **expression**.
 3. **+ Choice** adds answers the player can pick, **+ Condition** adds "If … / Else" branches. Each one becomes an **output** under the node.
 4. **Connecting:** drag the **● dot** under an output: drop it on a node → connected; drop it on empty space → a new node opens. If you connect several outputs to the same node, the paths meet there.

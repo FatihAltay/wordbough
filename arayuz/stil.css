@@ -218,6 +218,9 @@ button.mini { padding: 0 6px; font-size: 11.5px; line-height: 19px; border-radiu
 }
 .dal-blok figcaption .duzenle { font-weight: 500; color: var(--kursun); opacity: 0; }
 .dal-blok:hover figcaption .duzenle { opacity: 1; }
+.dal-blok.tasiniyor { opacity: .45; }
+body.kutu-tasiniyor, body.kutu-tasiniyor * { cursor: grabbing !important; user-select: none; }
+#tasima-cizgisi { position: fixed; height: 3px; border-radius: 2px; background: var(--secenek); z-index: 15; pointer-events: none; }
 .dal-satir { position: relative; padding: 1px 0 1px calc(var(--d) * 22px); line-height: 1.45; }
 .dal-satir .iplik { position: absolute; top: 0; bottom: 0; width: 2px; border-radius: 1px; }
 .dal-satir.t-secenek, .dal-satir.t-kosul { font-family: var(--arayuz); font-size: 10.5pt; font-weight: 600; margin-top: 4px; }

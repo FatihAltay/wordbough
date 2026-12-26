@@ -496,7 +496,7 @@
 		fig.className = "dal-blok" + (D.bolum === id && !$("#sag").hidden ? " etkin" : "");
 		fig.innerHTML = "";
 		if (!b) { fig.append(el("figcaption", null, t("Bu diyalog bulunamadı"))); return; }
-		fig.append(el("figcaption", null, el("span", null, b.ad), b.disDosya ? el("span", { class: "duzenle", title: b.disDosya }, t("Dosyaya bağlı")) : "", el("span", { class: "duzenle" }, t("Düzenle"))));
+		fig.append(el("figcaption", null, el("span", null, b.ad), b.disDosya ? el("span", { class: "duzenle", title: b.disDosya }, t("Dosyaya bağlı")) : "", el("span", { class: "duzenle" }, t("Düzenle")), el("span", { class: "duzenle" }, t("Taşımak için sürükle"))));
 		const okunan = C.belgeOku(b.metin);
 		const satirlar = window.DalAgaci.dalSatirlari(okunan, ayar());
 		if (!satirlar.length) fig.append(el("div", { class: "dal-satir t-bilgi", style: "--d:0" }, t("Boş diyalog")));
@@ -1627,6 +1627,7 @@
 		// Kâğıt
 		kagit.addEventListener("input", () => { kirlendi(); anahatCizGecikmeli(); });
 		document.addEventListener("selectionchange", durumuGuncelle);
+		window.KutuTasima.kur({ kagit, masa: $("#masa"), tasindi: () => { bolumleriDoldur(); anahatCiz(); kirlendi(); } });
 		kagit.addEventListener("click", (e) => {
 			const f = e.target.closest("figure.dal-blok");
 			if (!f) return;
