@@ -161,7 +161,7 @@
 							sec = uygun.find((y) => (r -= +y.s.rast || 1) < 0) || uygun[uygun.length - 1];
 						} else { const k = KOSUL.exec(s.metin); if (k && !tutar(k[1])) break; }
 						if (sec.cocuklar.length) S.yigin.push({ liste: sec.cocuklar, k: 0 });
-						const m = yazi(sec.s.metin);
+						const m = C.cumlesiz(sec.s) ? "" : yazi(sec.s.metin);
 						if (!m) break;
 						gorundu(sec.i);
 						return { tur: s.tur === "konusma" || sec.s.tur === "konusma" ? sec.s.tur : "anlatici", karakter: sec.s.ad || "", ifade: sec.s.ifade || "", metin: m, id, satir: sec.i };

@@ -955,6 +955,12 @@
 		}
 	}
 
+	/** Kopyala / yapıştır düğüm için mi: son tıklama panelde, imleç yazı kutusunda değil, seçili yazı yok. */
+	function dugumPanosu(h) {
+		if ($("#sag").hidden || sonTiklananBolge !== "panel" || getSelection().toString()) return false;
+		return !(h.isContentEditable || h.tagName === "TEXTAREA" || (h.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(h.type)));
+	}
+
 	let kisayolKaydediliyor = null;
 	let sonTiklananBolge = null;
 	document.addEventListener("pointerdown", (e) => { sonTiklananBolge = e.target.closest && e.target.closest("#sag") ? "panel" : "diger"; }, true);
@@ -1799,6 +1805,11 @@
 		$("#ara").addEventListener("input", listeyiCiz);
 		$("#btn-tarif").addEventListener("click", () => tarif.ac());
 		$("#belge-adi").addEventListener("change", yenidenAdlandir);
+		// Ada gelince hepsi seçilir: yazılan, eski adın önüne ya da arkasına eklenmez. İkinci tıklama imleci koyar.
+		let adaYeniGelindi = false;
+		$("#belge-adi").addEventListener("focus", (e) => { e.target.select(); });
+		$("#belge-adi").addEventListener("pointerdown", (e) => { adaYeniGelindi = document.activeElement !== e.target; });
+		$("#belge-adi").addEventListener("click", (e) => { if (adaYeniGelindi && e.target.selectionStart === e.target.selectionEnd) e.target.select(); adaYeniGelindi = false; });
 		$("#belge-adi").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); if (e.key === "Escape") { e.target.value = D.ad; e.target.blur(); } });
 		$("#btn-word").addEventListener("click", wordKaydet);
 		$("#btn-pdf").addEventListener("click", pdfKaydet);
@@ -1947,6 +1958,7 @@
 			const yaziyor = e.target.closest && e.target.closest("input, textarea, select, [contenteditable], #kagit");
 			if (yaziyor && !/^(Ctrl|Alt)\+/.test(ad) && !/^F\d+$/.test(ad)) return; // yazarken düz tuşlar yazıya gider
 			if (document.querySelector("dialog[open]")) return;
+			if (/^dugum-(kopyala|yapistir)/.test(ey.id) && !dugumPanosu(e.target)) return; // yazıdaki kopyala / yapıştır
 			e.preventDefault();
 			kisayolCalistir(ey.id);
 		});

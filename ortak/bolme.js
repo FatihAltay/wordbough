@@ -190,5 +190,5 @@
 		return { metin: C.belgeYaz(a), harita };
 	}
 
-	return { sade, hedefCoz, hedefleriCevir, adDegisti, caprazlar, engel, bol, birlestir };
+	return { sade, hedefCoz, satirHedefi, hedefleriCevir, adDegisti, caprazlar, engel, bol, birlestir };
 });

@@ -125,6 +125,8 @@ Hepsi **⚙ Ayarlar → Kısayollar**'dan değiştirilebilir: atamaya tıkla, ye
 | Bul ve değiştir | Ctrl + H |
 | Düğümden sürükle: bağlı yeni düğüm (bir düğüme bırakırsan ona bağlar) | Sağ tık + sürükle |
 | Düğümü çoğalt | Ctrl + sol tık |
+| Seçili düğümü kopyala / devamıyla kopyala | Ctrl + C / Ctrl + Shift + C |
+| Düğüm yapıştır (boş bir düğüm seçiliyse onun içine, değilse yanına) | Ctrl + V |
 | Düğümden dene | Ctrl + sağ tık |
 | Boşlukta yeni düğüm | Çift tık |
 | Boşlukta türünü seçerek yeni düğüm (konuşma, seçenekli, koşullu, olay, rastgele cümle, giriş…) | Sağ çift tık |
@@ -349,6 +351,8 @@ All of them can be changed in **⚙ Settings → Shortcuts**: click a shortcut, 
 | Find and replace | Ctrl + H |
 | Drag from a node: new connected node (drop on a node to connect to it) | Right click + drag |
 | Duplicate node | Ctrl + left click |
+| Copy selected node / copy it with what follows | Ctrl + C / Ctrl + Shift + C |
+| Paste node (into the selected node if it is empty, otherwise beside it) | Ctrl + V |
 | Play from node | Ctrl + right click |
 | New node on empty space | Double click |
 | New node on empty space, choosing its type (speech, choices, condition, event, random line, entry…) | Double right-click |

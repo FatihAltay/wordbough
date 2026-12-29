@@ -289,6 +289,9 @@ body.kutu-tasiniyor, body.kutu-tasiniyor * { cursor: grabbing !important; user-s
 	font-size: 12.5px; box-shadow: 0 2px 0 var(--golge);
 }
 .dugum.secili { border-color: var(--mavi); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mavi) 30%, transparent); }
+.dugum.yapisti { animation: yapisti 1.4s ease-out; }
+@keyframes yapisti { 0%, 40% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--yesil) 60%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .dugum.yapisti { animation: none; } }
 .dugum.hedef { border-color: var(--yesil); box-shadow: 0 0 0 4px color-mix(in srgb, var(--yesil) 35%, transparent); }
 .dugum.baslangic { border-color: var(--yesil); }
 .dugum.baslangic.secili { border-color: var(--mavi); }

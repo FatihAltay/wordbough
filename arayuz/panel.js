@@ -38,6 +38,8 @@
 	const ss = (ad) => `.dugum[data-ad="${CSS.escape(ad || "")}"]`;
 	const temizle = (m) => window.DalAgaci.temizle(m);
 	const t = (m, d) => window.Dil.t(m, d);
+	/** Kopyalanan düğümler: { parca, diyalog, yerler: [{ dx, dy, boy }] }. Başka diyaloğa ve belgeye de yapıştırılır. */
+	let pano = null;
 
 	class DalPaneli {
 		constructor(kap, secenekler) {
@@ -97,6 +99,7 @@
 			const liste = this.belge ? [
 				["bosluk-yeni", "boşlukta yeni düğüm"], ["dugum-menu", "türünü seçerek yeni düğüm"], ["dugum-yeni", "yeni düğüm"], ["bagli-dugum", "düğümden bağlı yeni düğüm"],
 				[null, "bağla", "Noktayı sürükle"], [null, "düğümü taşı", "Shift + sürükle"], [null, "kaydır", "Sürükle"],
+				["dugum-kopyala", "kopyala"], ["dugum-kopyala-devam", "devamıyla kopyala"], ["dugum-yapistir", "yapıştır"],
 				["dugum-cogalt", "çoğalt"], ["dugum-sil", "sil"], ["dene", "dene"],
 			] : [["bosluk-yeni", "yeni diyalog başlat"], ["dugum-menu", "türünü seçerek başlat"], ["diyalog-ekle", "yeni diyalog başlat"]];
 			this.ipucu.replaceChildren(...liste.filter(([id]) => !id || K.al(id)).map(([id, ad, sabit]) => el("span", null, el("kbd", null, id ? tus(id) : t(sabit)), " " + t(ad))));
@@ -131,12 +134,12 @@
 
 		metin() { return C.belgeYaz(this.belge); }
 
-		/** Metni okur. Cümlesi henüz yazılmamış "Ada:" satırı bilinen bir karakterse konuşma olarak kalır (dosyadaki hâli değişmez). */
+		/** Metni okur. Cümlesi henüz yazılmamış "Ada: " satırı konuşma olarak kalır (dosyadaki hâli değişmez). */
 		oku(metin) {
 			const b = C.belgeOku(metin, this.ayar()), bilinen = new Set(this.o.karakterler());
 			for (const s of b.satirlar) {
-				const m = s.tur === "anlatici" && /^([^:]+):$/.exec(s.metin);
-				if (m && bilinen.has(m[1])) Object.assign(s, { tur: "konusma", ad: m[1], ifade: "", metin: "" });
+				const ad = C.bosKonusan(s, bilinen);
+				if (ad) Object.assign(s, { tur: "konusma", ad, ifade: "", metin: "" });
 			}
 			return b;
 		}
@@ -189,6 +192,9 @@
 			let m = this.geri.pop();
 			if (m === this.metin() && this.geri.length) m = this.geri.pop();
 			this.belge = this.oku(m);
+			// Artık olmayan düğümlerin yeri de kalmasın (Sığdır onları da hesaba katardı)
+			const adlar = new Set(C.basliklar(this.belge));
+			for (const ad of Object.keys(this.konum)) if (ad && !adlar.has(ad)) delete this.konum[ad];
 			this.ciz(); this.duzenCiz(); this.degisti();
 		}
 
@@ -384,6 +390,8 @@
 				if (ev.target.closest(".tuval-araclari, button, .nokta, input, select")) return;
 				ev.preventDefault();
 				getSelection().removeAllRanges();
+				// İmleç kâğıtta ya da bir kutuda kalmasın: Ctrl+C, Ctrl+V ve Delete artık düğüm içindir
+				if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
 				const b ={ x: ev.clientX, y: ev.clientY, cx: this.kamera.x, cy: this.kamera.y };
 				this.tuval.classList.add("kayiyor");
 				const h = (m) => { this.kamera.x = b.cx + m.clientX - b.x; this.kamera.y = b.cy + m.clientY - b.y; this.kamerayiUygula(); };
@@ -464,6 +472,7 @@
 		/** Kısayollarla tetiklenen eylemler (klavyeden gelenlerde b boş olabilir). */
 		eylemCalistir(id, b = {}) {
 			if (id === "dugum-menu") return this.dugumMenusu(b.nokta, b.ekran);
+			if (!this.belge && id === "dugum-yapistir" && pano) this.o.diyalogEkle(); // yeni diyaloğun boş düğümü dolar
 			if (!this.belge) return id === "bosluk-yeni" || id === "dugum-yeni" ? this.o.diyalogEkle() : undefined;
 			switch (id) {
 				case "bagli-dugum": return this.bagliDugum(b.dugum, b.hedefDugum, b.nokta);
@@ -472,6 +481,9 @@
 				case "bosluk-yeni": return this.yeniDugum({ x: b.nokta.x - GENISLIK / 2, y: b.nokta.y });
 				case "dugum-yeni": return this.yeniDugum();
 				case "dugum-sil": return this.secili && this.dugumSil(this.secili);
+				case "dugum-kopyala": return this.kopyala(false);
+				case "dugum-kopyala-devam": return this.kopyala(true);
+				case "dugum-yapistir": return this.yapistir();
 				case "dene": return this.secili !== null && this.oynatBaslat(this.secili || "");
 				case "sigdir": return this.sigdir();
 			}
@@ -597,6 +609,64 @@
 			if (k0) this.konum[yeni] = { x: k0.x + 50, y: k0.y + 50 };
 			this.secili = yeni;
 			this.ciz(); this.duzenCiz(); this.degisti();
+		}
+
+		tusYazisi(id) { const K = window.Kisayollar; return K.goster(K.al(id), "tus"); }
+
+		/** Seçili düğümü (istenirse devamıyla) kopyalar. */
+		kopyala(devamiyla) {
+			if (this.secili === null) return;
+			const parca = window.Kopya.kopyala(this.metin(), this.secili, this.ayar(), devamiyla);
+			if (!parca) return;
+			const k0 = this.konum[this.secili || ""];
+			const yerler = parca.dugumler.map((x) => {
+				const k = this.konum[x.ad] || k0, e = this.dugumKap.querySelector(ss(x.ad));
+				return { dx: k.x - k0.x, dy: k.y - k0.y, boy: e ? e.offsetHeight : 140 };
+			});
+			pano = { parca, diyalog: this.bolum.id, yerler };
+			const ad = this.secili || t("(adsız)"), tus = this.tusYazisi("dugum-yapistir");
+			this.o.bildir(parca.dugumler.length > 1 ? t("“{ad}” ve devamı kopyalandı ({n} düğüm). Yapıştır: {tus}", { ad, n: parca.dugumler.length, tus })
+				: t("“{ad}” kopyalandı. Yapıştır: {tus}", { ad, tus }) + (parca.devamiVar && !devamiyla ? " · " + t("Devamıyla kopyala: {tus}", { tus: this.tusYazisi("dugum-kopyala-devam") }) : ""));
+		}
+
+		/** Kopyayı yapıştırır: seçili düğüm boşsa onun içine, değilse yanına. Tek ↶ ile geri gelir. */
+		yapistir() {
+			if (!pano) return this.o.bildir(t("Önce bir düğüme tıklayıp {tus} ile kopyala.", { tus: this.tusYazisi("dugum-kopyala") }));
+			const { parca, diyalog, yerler } = pano, ayniDiyalog = diyalog === this.bolum.id;
+			const kaynakAd = parca.dugumler[0].ad;
+			const n = C.grafKur(this.belge).adlar.get(this.secili);
+			const doldur = window.Kopya.bosMu(this.belge, n) && !(ayniDiyalog && n.ad === kaynakAd) ? n.ad : null;
+			this.anlik();
+			// Cümlesi boş "Ada:" satırının konuşma sayılması için konuşanlar bu belgede de bilinmeli
+			if (this.o.karakterEkle) for (const k of parca.kisiler) this.o.karakterEkle(k);
+			const r = window.Kopya.yapistir(this.metin(), parca, this.ayar(), { doldur, ayniDiyalog, kullanilan: C.degiskenleriBul(this.o.tumMetin(), this.ayar()) });
+			const boylar = new Map([...this.dugumKap.querySelectorAll(".dugum")].map((e) => [e.dataset.ad, e.offsetHeight]));
+			this.belge = this.oku(r.metin);
+
+			// Yer: kopyalar birbirine göre aynı dizilişte, var olan düğümlerin üstüne binmeden
+			const kx = yerler.map((y) => y.dx);
+			let bas;
+			if (doldur) bas = { ...this.konum[doldur] };
+			else {
+				const k = this.konum[ayniDiyalog && this.konum[kaynakAd] ? kaynakAd : this.secili || ""] || { x: 0, y: 0 };
+				bas = { x: k.x - Math.min(...kx) + (ayniDiyalog ? Math.max(...kx) : 0) + GENISLIK + 50, y: k.y };
+			}
+			const oteki = Object.entries(this.konum), ilk = doldur ? 1 : 0;
+			const cakisir = (kay) => yerler.slice(ilk).some((y) => oteki.some(([ad, k]) => {
+				const ust = bas.y + y.dy, boy = ad === doldur ? yerler[0].boy : boylar.get(ad) || 140;
+				return Math.abs(k.x - (bas.x + y.dx + kay)) < GENISLIK + 20 && ust < k.y + boy + 20 && k.y < ust + y.boy + 20;
+			}));
+			let kay = 0;
+			while (kay < 20000 && cakisir(kay)) kay += GENISLIK + 50;
+			r.adlar.forEach((ad, i) => { if (i >= ilk) this.konum[ad] = { x: bas.x + yerler[i].dx + kay, y: bas.y + yerler[i].dy }; });
+
+			this.secili = r.adlar[0];
+			this.ciz(); this.duzenCiz(); this.degisti();
+			const v = this.tuval.getBoundingClientRect(), elemanlar = r.adlar.map((ad) => this.dugumKap.querySelector(ss(ad)));
+			if (elemanlar.some((e) => { const k = e.getBoundingClientRect(); return k.left < v.left || k.right > v.right || k.top < v.top || k.bottom > v.bottom; })) this.sigdir();
+			for (const e of elemanlar) e.classList.add("yapisti");
+			this.o.bildir((doldur ? t("Kopya “{ad}” düğümünün içine yapıştırıldı.", { ad: doldur }) : t("Kopya eklendi: “{ad}”. Bağlamak için bir düğümün noktasından ona sürükle.", { ad: r.adlar[0] }))
+				+ (r.kopan ? " " + t("{n} bağlantının gittiği düğüm burada yok; konuşma orada biter.", { n: r.kopan }) : ""));
 		}
 
 		tasi(ev, ad) {
@@ -1420,6 +1490,12 @@
 			return a;
 		}
 
+		/** Oyun kutusunda sırayla çıkanlar: komutlar ve cümlesi yazılmamış satırlar atlanır. */
+		soylenenler(satirlar) {
+			const bilinen = new Set(this.o.karakterler());
+			return satirlar.filter((x) => !x.komut && !C.cumlesiz(x.s, bilinen));
+		}
+
 		// --- Dene: değişkenler ---------------------------------------------------------
 
 		/** Belgedeki bütün hikâye değişkenleri, ilk atamalarının türüne göre başlangıç değeriyle. */
@@ -1614,7 +1690,7 @@
 			let n = o.simdiki && g.adlar.get(o.simdiki);
 			// Sıradaki "ortak parça"ysa oraya geçilir; o bitince kalan cümlelerden devam edilir
 			for (let k = 0; n && k < 50; k++) {
-				const x = this.oynatSatirlari(o.belge, n, o.zar).filter((y) => !y.komut)[o.adim];
+				const x = this.soylenenler(this.oynatSatirlari(o.belge, n, o.zar))[o.adim];
 				if (!x || x.s.tur !== "cagir") break;
 				o.yigin.push({ belge: o.belge, kaynak: o.kaynak, bolumId: o.bolumId, simdiki: o.simdiki, adim: o.adim + 1, zar: o.zar });
 				this.oynatGit(x.s.hedef);
@@ -1625,7 +1701,7 @@
 			else if (!n) gorunum = { not: `“${o.simdiki}” bulunamadı` };
 			else {
 				const satirlar = this.oynatSatirlari(o.belge, n, o.zar);
-				const konusmalar = satirlar.filter((x) => !x.komut);
+				const konusmalar = this.soylenenler(satirlar);
 				const notlar = satirlar.filter((x, k) => x.komut && k <= satirlar.indexOf(konusmalar[o.adim] || satirlar[satirlar.length - 1]))
 					.map((x) => `🎬 ${x.s.ad}(${x.s.argumanlar.map(C.degerOku).join(", ")})`);
 				const not = notlar.length ? notlar.slice(-2).join("   ") : undefined;
@@ -1636,9 +1712,11 @@
 					const secimler = sonCumle && n.portlar.length > 1 || (sonCumle && n.portlar[0] && (n.portlar[0].tur === "secenek" || n.portlar[0].tur === "kosul"));
 					gorunum = { konusan: s.tur === "konusma" ? s.ad : "", ifade: s.ifade, metin: s.metin, not, devam: !secimler,
 						tikla: secimler ? null : () => { this.oynat.adim++; this.oyunCiz(); } };
+					o.sonSoz = { konusan: gorunum.konusan, ifade: s.ifade, metin: s.metin };
 					if (secimler) gorunum.secenekler = this.cikisSecimleri(n);
 				} else {
-					gorunum = { not, secenekler: this.cikisSecimleri(n) };
+					// Bu düğümde cümle yoksa önceki cümle ekranda kalır, seçenekler onun yanında çıkar
+					gorunum = { ...(konusmalar.length ? {} : o.sonSoz), not, secenekler: this.cikisSecimleri(n) };
 					if (!n.portlar.length) gorunum.not = "Konuşma bitti";
 				}
 			}
@@ -1704,11 +1782,12 @@
 			if (!kap) return;
 			kap.innerHTML = "";
 			const o = this.oynat;
-			const kutu = el("div", { class: "sohbet" });
+			const kutu = el("div", { class: "sohbet" }), bilinen = new Set(this.o.karakterler());
 			const dugumuYaz = (ad, belge = o.belge, zar = o.zar, derin = 0) => {
 				const n = C.grafKur(belge).adlar.get(ad);
 				if (!n) { kutu.append(el("div", { class: "sohbet-son" }, `“${ad}” bulunamadı`)); return null; }
 				for (const { s } of this.oynatSatirlari(belge, n, zar)) {
+					if (C.cumlesiz(s, bilinen)) continue;
 					if (s.tur === "cagir") {
 						// Ortak parça burada kısaca: ilk düğümünün cümleleri
 						const c = this.capraz(s.hedef);

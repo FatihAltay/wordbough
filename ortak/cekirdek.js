@@ -531,12 +531,14 @@
 				const cocukVar = k < L.length && L[k].girinti > s.girinti;
 				if (!cocukVar && s.tur === "kosul") ekle(i, "uyari", "Bu koşulun altında hiç satır yok (altındakiler bir Tab içeride olmalı).");
 			}
+			// Seçeneklerin hemen üstündeki boş cümle: önceki cümle ekranda kalır, seçenekler onun yanında çıkar
+			const secenekOncesi = () => { let k = i + 1; while (k < L.length && (L[k].tur === "bos" || L[k].tur === "yorum")) k++; return k < L.length && L[k].tur === "secenek" && L[k].girinti === s.girinti; };
 			if (s.tur === "konusma") {
 				if (s.ifade && !s.ifade.includes(",") && !ifadeler.includes(s.ifade))
 					ekle(i, "bilgi", `"${s.ifade}" ifadesi listede yok (${ifadeler.join(", ")}).`);
-				if (!s.metin.trim()) ekle(i, "uyari", "Cümle boş.");
+				if (!s.metin.trim() && !secenekOncesi()) ekle(i, "uyari", "Cümle boş.");
 			}
-			if (s.tur === "anlatici") {
+			if (s.tur === "anlatici" && !(cumlesiz(s) && secenekOncesi())) {
 				if (!s.metin.trim()) ekle(i, "uyari", "Cümle boş.");
 				else if (/^[^\s:\[\]{}()]+(?: [^\s:\[\]{}()]+)?:$/u.test(s.metin.trim())) ekle(i, "uyari", `Konuşanın adı var ama cümle boş ("${s.metin.trim()}"). Oyunda anlatıcı bunu söyler.`);
 			}
@@ -1114,6 +1116,17 @@
 		}
 	}
 
+	/**
+	 * Cümlesi yazılmamış konuşmanın konuşanı: "Ada: " (yoksa ""). Sondaki boşluk onu "Karar ver:" gibi bir anlatıcı
+	 * cümlesinden ayırır; boşluk yoksa ad bilinen bir karakter olmalıdır.
+	 */
+	function bosKonusan(s, bilinen) {
+		const m = s.tur === "anlatici" && /^([^:]+):$/.exec(s.metin || "");
+		return m && ((!s.degisti && /:[ \t]+$/.test(s.ham || "")) || (bilinen && bilinen.has(m[1]))) ? m[1] : "";
+	}
+	/** Cümlesi yazılmamış satır mı? */
+	const cumlesiz = (s, bilinen) => (s.tur === "konusma" || s.tur === "anlatici") && !/\{\{/.test(s.metin || "") && (!gorunenYazi(s.metin) || !!bosKonusan(s, bilinen));
+
 	const secenekMetni = (metin, hedef) => (metin ? metin + " " : "") + "=> " + hedef;
 
 	// --- Bir kerelik seçenek ------------------------------------------------------------
@@ -1379,7 +1392,7 @@
 
 	const api = {
 		ceviri: null, ceviri_: ceviri,
-		gorunenYazi, benzerKarakter, birKezAyir, birKezKat, birKezAyarla,
+		gorunenYazi, cumlesiz, bosKonusan, benzerKarakter, birKezAyir, birKezKat, birKezAyarla,
 		bicimKaydet, bicimBul, bicimler, varsayilanBicim, bicimSec,
 		grafKur, hedefAyarla, secenekEkle, kosulEkle, portSil, dugumEkle, akisiSabitle, dugumlereAyir,
 		VARSAYILAN_AYAR, ayarBirlestir,
